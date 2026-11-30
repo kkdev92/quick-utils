@@ -15,6 +15,9 @@ export const PUBLISHER = 'kkdev92';
 /** Output channel name. */
 export const EXTENSION_NAME = 'Quick Utils';
 
+/** Workbench context key read by the History view's toolbar. */
+export const HAS_HISTORY = 'quickUtils.hasHistory';
+
 /** Command identifiers, mirroring `contributes.commands`. */
 export const COMMANDS = {
   TRANSFORM: 'quickUtils.transform',
@@ -60,6 +63,7 @@ export const COMMANDS = {
 
   INSPECT: 'quickUtils.inspect',
   OPEN_REGEX_TESTER: 'quickUtils.openRegexTester',
+  TEST_SELECTION: 'quickUtils.testSelection',
 
   HISTORY_CLEAR: 'quickUtils.history.clear',
   HISTORY_COPY: 'quickUtils.history.copy',

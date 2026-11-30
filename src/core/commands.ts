@@ -61,6 +61,7 @@ export const SetDefaultSecret = simple(COMMANDS.SET_DEFAULT_SECRET);
 
 export const Inspect = simple(COMMANDS.INSPECT);
 export const OpenRegexTester = simple(COMMANDS.OPEN_REGEX_TESTER);
+export const TestSelection = simple(COMMANDS.TEST_SELECTION);
 
 export const HistoryClear = simple(COMMANDS.HISTORY_CLEAR);
 export const HistoryLoadMore = simple(COMMANDS.HISTORY_LOAD_MORE);

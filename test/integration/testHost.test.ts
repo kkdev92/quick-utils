@@ -23,8 +23,10 @@ import * as vscode from 'vscode';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createTestHost, type TestHost } from '@kkdev92/vscode-ext-kit/testing';
+import { describePlan, PreflightError, ServiceLifetime, UiKind } from '@kkdev92/vscode-ext-kit';
 
 import { COMMANDS, VIEWS } from '../../src/core/constants';
+import { HistoryStorage } from '../../src/core/storage';
 import { plan } from '../../src/extension';
 
 /** A fresh host per test, over the one plan the extension actually ships. */
@@ -57,6 +59,28 @@ describe('the application, run on fakes', () => {
 
     expect(missing).toEqual([]);
     await host.stop();
+  });
+
+  it('wires every kit service into the extension plan', () => {
+    const description = describePlan(plan);
+    const registrations = [
+      ...description.services, ...description.commands, ...description.hostedServices,
+      ...description.fileWatchers, ...description.treeViews, ...description.webviewViews,
+      ...description.webviewSerializers, ...description.rawRegistrations,
+    ];
+    const injections = new Set(registrations.flatMap(entry => Object.values(entry.dependencies)));
+    expect(description.frameworkServices.filter(service => !injections.has(service))).toEqual([]);
+    expect(description.services.some(service => service.lifetime === ServiceLifetime.Transient)).toBe(true);
+  });
+
+  it('accepts a browser connected to a Node workspace host and rejects a local web worker', async () => {
+    const remote = createTestHost({ plan, environment: { uiKind: UiKind.Web, runtime: 'node', remoteName: 'codespaces' } });
+    await remote.start();
+    await remote.stop();
+
+    const worker = createTestHost({ plan, environment: { uiKind: UiKind.Desktop, runtime: 'webworker' } });
+    await expect(worker.start()).rejects.toBeInstanceOf(PreflightError);
+    expect(worker.leaks()).toEqual({ registrations: 0, resources: 0, commands: [] });
   });
 
   it('creates its declared views and status items at activation', async () => {
@@ -138,6 +162,56 @@ describe('the application, run on fakes', () => {
 
     expect(host.diagnostics.map((entry) => entry.event)).toContain('operation.completed');
     await host.stop();
+  });
+
+  it('publishes whether the History view has entries and releases the key on stop', async () => {
+    const values: unknown[] = [];
+    host.commands.register('setContext', (key, value) => {
+      if (key === 'quickUtils.hasHistory') {
+        values.push(value);
+      }
+    });
+    await host.start();
+    try {
+      expect(values).toEqual([false]);
+      host.editors._open({ text: '' });
+      const command = await host.commands.executeTextEditor(COMMANDS.GENERATE_UUID, host.editors.active!);
+      await command.settled;
+      expect(values).toEqual([false, true]);
+      host.notifications._respondWith(0);
+      await host.commands.execute(COMMANDS.HISTORY_CLEAR);
+      expect(values).toEqual([false, true, false]);
+    } finally {
+      await host.stop();
+    }
+    expect(values.at(-1)).toBeUndefined();
+    expect(values).toHaveLength(4);
+  });
+
+  it('clears the key after an in-flight publication of restored history', async () => {
+    await host.storage.global.update(HistoryStorage.key, {
+      v: 2,
+      value: { version: 2, entries: [{ id: 'case.upper', kind: 'transform', timestamp: 1 }] },
+    });
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const values: unknown[] = [];
+    host.commands.register('setContext', async (key, value) => {
+      if (key !== 'quickUtils.hasHistory') {
+        return;
+      }
+      if (value === true) {
+        await gate;
+      }
+      values.push(value);
+    });
+    await host.start();
+    const stopping = host.stop();
+    release();
+    await stopping;
+    expect(values).toEqual([true, undefined]);
   });
 
   it('holds nothing after it stops', async () => {

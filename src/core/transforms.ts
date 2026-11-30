@@ -11,6 +11,7 @@
  * `vscode` and therefore unit-testable on its own.
  */
 
+import type { SettingsScope } from '@kkdev92/vscode-ext-kit';
 import { convertCase } from '../lib/case';
 import { applyCodec } from '../lib/codec';
 import { formatJson, minifyJson, sortJsonKeys } from '../lib/json';
@@ -22,7 +23,7 @@ import type { TransformDescriptor } from './types';
 /** Host-provided values the JSON and line transforms depend on. */
 export interface TransformDeps {
   /** Indentation for the JSON transforms, resolved from settings. */
-  jsonIndent: () => number | '\t';
+  jsonIndent: (scope?: SettingsScope) => number | '\t';
   /** Locale driving line-sort collation, from the editor's display language. */
   locale: () => string;
 }
@@ -244,7 +245,7 @@ export function createTransformRegistry(deps: TransformDeps): TransformRegistry 
       kind: 'json',
       label: translatable('Format JSON'),
       icon: 'list-tree',
-      apply: (input) => formatJson(input, deps.jsonIndent()),
+      apply: (input, scope) => formatJson(input, deps.jsonIndent(scope)),
       command: COMMANDS.JSON_FORMAT,
     },
     {
@@ -260,7 +261,7 @@ export function createTransformRegistry(deps: TransformDeps): TransformRegistry 
       kind: 'json',
       label: translatable('Sort JSON Keys'),
       icon: 'sort-precedence',
-      apply: (input) => sortJsonKeys(input, deps.jsonIndent()),
+      apply: (input, scope) => sortJsonKeys(input, deps.jsonIndent(scope)),
       command: COMMANDS.JSON_SORT_KEYS,
     },
   ];

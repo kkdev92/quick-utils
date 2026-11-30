@@ -136,13 +136,34 @@ Quick Utils is where `@kkdev92/vscode-ext-kit` gets exercised before a release
 goes out to the other extensions that use it. If you are changing the kit:
 
 - Nearly every runtime export of the kit is exercised somewhere here, which is
-  what makes this a useful place to try a kit change before it goes out
+  what makes this a useful place to try a kit change before it goes out. The
+  table below says where
+- To try an unreleased change, run `npm pack` in the kit checkout, then
+  `npm install <path to the .tgz>` and `npm test` here. Do not commit the
+  resulting `file:` dependency; once the kit is published, depend on that
+  release instead
 - The tests take `vscode` from the kit's own mock: `vitest.config.mts` merges the
   kit's Vitest config, which aliases `vscode` to
   `@kkdev92/vscode-ext-kit/testing/vitest`. A gap in the mock shows up here as a
   test failure rather than as a surprise in production
 - `test/integration/extension.test.ts` activates the real bundle against that
-  mock, which is the closest thing to a smoke test for the kit's wiring
+  mock, which is the closest thing to a smoke test for the kit's wiring, and
+  `test/integration/testHost.test.ts` runs the production plan in the kit's
+  Test Host
+- `npm test` runs `check:kit` after building the bundle: the kit's command-line
+  tool checks the bundled plan and compares it with `package.json`.
+  `npm exec -- vscode-ext-kit plan dist/extension.js --format mermaid` draws the
+  plan's dependency graph
+
+| Kit feature | Where Quick Utils exercises it |
+| --- | --- |
+| Module preflight, service lifetimes, extension exports, command contracts | Activate the extension, call its transform API, or generate a state report. The Test Host checks that the plan injects all framework services. |
+| Editor operations, settings scopes and validation, logging | Apply a multi-selection pipeline, format JSON in a language-specific editor, or inspect effective settings in Report State. |
+| Typed storage, migrations, secrets | Record and clear history, reorder favorites, and sign a selection with a key from the OS keychain. |
+| Trees, pagination, context keys, status items | Reorder favorites in Tools, page through History, or inspect a selection. |
+| Quick input, wizards, progress, cancellation, workspace and file watchers | Build a pipeline, watch a workspace glob, reload snippets, or follow a file in the Regex Tester. |
+| Webviews, RPC, browser helpers and localization | Open or restore the Regex Tester, or insert a transform result from Scratchpad. |
+| Managed raw registrations and test adapters | The decode hover uses VS Code directly. Integration tests run both the compiled bundle with the kit's VS Code mock and the production plan with its Test Host. Desktop tests exercise VS Code itself. |
 
 ### Commit Messages
 

@@ -8,6 +8,7 @@
 
 import {
   s,
+  type SettingsScope,
   type StandardSchemaV1,
 } from '@kkdev92/vscode-ext-kit';
 
@@ -28,7 +29,7 @@ export interface TransformDescriptor {
   /** Codicon shown in the picker and the tools view. */
   icon: string;
   /** Applies the transform. Throws for input it cannot handle; callers report that to the user. */
-  apply: (input: string) => string;
+  apply: (input: string, scope?: SettingsScope) => string;
   /** Command id, when this transform also has one of its own. */
   command?: string;
 }

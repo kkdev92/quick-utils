@@ -20,6 +20,7 @@ import type {
 } from '@kkdev92/vscode-ext-kit';
 
 import type { Services } from '../core/services';
+import { validateWorkspaceGlob } from './workspaceGlob';
 
 /** What the watch command needs beyond the module's ambient set. */
 export interface WatchContext extends Services {
@@ -48,8 +49,7 @@ export async function watchFiles(
   const pattern = await context.ask.text({
     prompt: context.l10n.t('A glob to watch, relative to the workspace root.'),
     value: '**/*.json',
-    validate: (value) =>
-      value.trim().length === 0 ? context.l10n.t('Enter a glob pattern.') : undefined,
+    validate: (value) => validateWorkspaceGlob(value, context.l10n),
     signal: operation.signal,
   });
   if (pattern === undefined) {
@@ -61,7 +61,7 @@ export async function watchFiles(
     {
       title: context.l10n.t('Watching {0}', pattern),
       cancellable: true,
-      location: 'window',
+      location: 'notification',
     },
     async (progress, signal) => {
       const watcher = context.watchers.watch({

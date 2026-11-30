@@ -5,11 +5,8 @@
  * people do three commands at a time. This runs the chosen transforms in
  * order, and collapses the whole run into a single undo step.
  *
- * Each stage is applied as its own edit rather than by composing the functions
- * and writing once. That is deliberate: the result is then exactly what running
- * the commands one after another would have produced, including how each stage
- * sees the document the previous one left behind. `applyEditsGrouped` is what
- * keeps that from becoming N entries in the undo stack.
+ * Each stage consumes the previous stage's output in memory. All selections
+ * are replaced in one edit after every stage succeeds.
  */
 
 import {
@@ -18,6 +15,7 @@ import {
 } from '@kkdev92/vscode-ext-kit';
 
 import type { TransformDescriptor } from '../core/types';
+import { documentScope } from '../core/config';
 import { buildPickEntries, ensureSelection, fileField } from './transform';
 import type { TransformContext } from './transform';
 
@@ -59,45 +57,24 @@ export async function runPipeline(
     return;
   }
 
-  // Dry run before touching the document, for the same reason a single
-  // transform does: a stage that rejects its input must not leave the earlier
-  // stages applied.
-  const failure = dryRun(editor.selectedTexts(), stages);
-  if (failure !== undefined) {
-    await context.notify.error(
-      context.l10n.t(
-        'Stage {0} ({1}) failed: {2}',
-        String(failure.stage + 1),
-        context.l10n.t(failure.transform.label),
-        failure.detail
-      )
-    );
-    context.logger.debug('pipeline stage rejected its input', {
-      id: failure.transform.id,
-      stage: failure.stage,
-    });
-    return;
+  const scope = documentScope(editor);
+  let outputs = editor.selectedTexts();
+  for (const [index, stage] of stages.entries()) {
+    try {
+      outputs = outputs.map((text) => stage.apply(text, scope));
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : String(error);
+      await context.notify.error(
+        context.l10n.t('Stage {0} ({1}) failed: {2}', String(index + 1), context.l10n.t(stage.label), detail)
+      );
+      context.logger.debug('pipeline stage rejected its input', { id: stage.id, stage: index });
+      return;
+    }
   }
 
   const { result: applied, duration } = await withTiming(
     'pipeline',
-    async () => {
-      // One edit per stage, in order: a stage has to see the document the
-      // previous one left behind, so the text is read fresh each time rather
-      // than resolved up front against the original.
-      //
-      // NOTE (kit 3.0.0-alpha.0): v2's `applyEditsGrouped` made these N calls
-      // land as a single undo step. `singleUndoStep` is either "one call, one
-      // step" or "N calls, N steps", so a pipeline of three transforms is now
-      // three undos instead of one.
-      for (const stage of stages) {
-        const ok = await editor.transformSelections((text) => stage.apply(text));
-        if (!ok) {
-          return false;
-        }
-      }
-      return true;
-    },
+    () => editor.transformSelections((original, index) => outputs[index] ?? original),
     { logger: context.logger }
   );
 
@@ -122,26 +99,4 @@ export async function runPipeline(
     timestamp: Date.now(),
     ...fileField(editor),
   });
-}
-
-/** Which stage rejects the input, if any, without touching the document. */
-function dryRun(
-  inputs: readonly string[],
-  stages: readonly TransformDescriptor[]
-): { stage: number; transform: TransformDescriptor; detail: string } | undefined {
-  for (const input of inputs) {
-    let text = input;
-    for (const [index, stage] of stages.entries()) {
-      try {
-        text = stage.apply(text);
-      } catch (error) {
-        return {
-          stage: index,
-          transform: stage,
-          detail: error instanceof Error ? error.message : String(error),
-        };
-      }
-    }
-  }
-  return undefined;
 }

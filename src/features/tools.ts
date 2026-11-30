@@ -7,9 +7,10 @@
  * ones that matter in a folder of JSON fixtures.
  */
 
-import * as vscode from 'vscode';
 import {
   SimpleTreeDataProvider,
+  TreeItemChecked,
+  TreeItemCollapsible,
   type LocalizationService,
   type Logger,
   type TreeDragAndDropOptions,
@@ -19,6 +20,7 @@ import {
 
 import { COMMANDS, TOOLS_DRAG_MIME } from '../core/constants';
 import { translatable } from '../core/i18n';
+import { MutationQueue } from '../core/mutationQueue';
 import { type Favorites } from '../core/types';
 import type { TransformRegistry } from '../core/transforms';
 
@@ -97,31 +99,6 @@ const TRANSFORM_GROUPS = [
   { id: 'group:json', kind: 'json', label: translatable('JSON'), icon: 'json' },
 ] as const;
 
-/** Persisted favourites, exposed so commands can reset them. */
-export class FavoritesStore {
-  private readonly storage: TypedStorage<Favorites>;
-
-  constructor(storage: TypedStorage<Favorites>) {
-    this.storage = storage;
-  }
-
-  get(): Favorites {
-    return this.storage.get();
-  }
-
-  async set(favorites: Favorites): Promise<void> {
-    await this.storage.set(favorites);
-  }
-
-  async reset(): Promise<void> {
-    await this.storage.delete();
-  }
-
-  dispose(): void {
-    this.storage.dispose();
-  }
-}
-
 /**
  * Builds and maintains the Tools tree.
  *
@@ -132,10 +109,11 @@ export class FavoritesStore {
 export class ToolsTreeProvider extends SimpleTreeDataProvider<ToolItem> {
   private readonly categories: ToolCategory[];
   private readonly byCommand = new Map<string, ToolEntry>();
+  private readonly mutations = new MutationQueue();
 
   constructor(
     registry: TransformRegistry,
-    private readonly favorites: FavoritesStore,
+    private readonly favorites: TypedStorage<Favorites>,
     private readonly l10n: LocalizationService,
     private readonly logger: Logger
   ) {
@@ -167,44 +145,53 @@ export class ToolsTreeProvider extends SimpleTreeDataProvider<ToolItem> {
   }
 
   /** Toggles a tool's favourite state from its checkbox. */
-  async setFavorite(commandId: string, favorite: boolean): Promise<void> {
-    const current = this.favorites.get();
-    const next = favorite
-      ? current.includes(commandId)
-        ? current
-        : [...current, commandId]
-      : current.filter((id) => id !== commandId);
+  setFavorite(commandId: string, favorite: boolean): Promise<void> {
+    return this.mutations.run(async () => {
+      const current = this.favorites.get();
+      if (current.includes(commandId) === favorite) {
+        return;
+      }
+      const next = favorite ? [...current, commandId] : current.filter((id) => id !== commandId);
+      await this.favorites.set(next);
+      this.syncFavorites([commandId]);
+      this.logger.debug('favorite toggled', { commandId, favorite });
+    });
+  }
 
-    if (next === current) {
-      return;
-    }
-    await this.favorites.set(next);
-    this.syncFavorites(commandId);
-    this.logger.debug('favorite toggled', { commandId, favorite });
+  resetFavorites(): Promise<void> {
+    return this.mutations.run(async () => {
+      const previous = this.favorites.get();
+      await this.favorites.delete();
+      this.syncFavorites(previous);
+    });
   }
 
   /** Applies a new favourite order after a drag-and-drop reorder. */
-  async reorderFavorites(draggedIds: readonly string[], targetId: string | undefined): Promise<void> {
-    const current = this.favorites.get();
-    const dragged = draggedIds
-      .map((id) => toCommandId(id))
-      .filter((id): id is string => id !== undefined && current.includes(id));
+  reorderFavorites(draggedIds: readonly string[], targetId: string | undefined): Promise<void> {
+    return this.mutations.run(async () => {
+      const current = this.favorites.get();
+      const requested = new Set(draggedIds.map(toCommandId));
+      const dragged = current.filter((id) => requested.has(id));
+      if (dragged.length === 0) {
+        return;
+      }
 
-    if (dragged.length === 0) {
-      return;
-    }
+      const remaining = current.filter((id) => !requested.has(id));
+      let insertAt = remaining.length;
+      if (targetId !== undefined && targetId !== FAVORITES_GROUP_ID) {
+        if (!targetId.startsWith(FAVORITE_PREFIX)) {
+          return;
+        }
+        insertAt = remaining.indexOf(targetId.slice(FAVORITE_PREFIX.length));
+        if (insertAt < 0) {
+          return;
+        }
+      }
 
-    const remaining = current.filter((id) => !dragged.includes(id));
-    const targetCommand = targetId === undefined ? undefined : toCommandId(targetId);
-    const insertAt =
-      targetCommand === undefined ? remaining.length : Math.max(0, remaining.indexOf(targetCommand));
-
-    await this.favorites.set([
-      ...remaining.slice(0, insertAt),
-      ...dragged,
-      ...remaining.slice(insertAt),
-    ]);
-    this.syncFavorites();
+      remaining.splice(insertAt, 0, ...dragged);
+      await this.favorites.set(remaining);
+      this.syncFavorites([]);
+    });
   }
 
 
@@ -212,7 +199,7 @@ export class ToolsTreeProvider extends SimpleTreeDataProvider<ToolItem> {
    * Refreshes just the Favorites group, plus the category row whose checkbox
    * changed. The categories the user has expanded stay expanded throughout.
    */
-  syncFavorites(changedCommand?: string): void {
+  private syncFavorites(changedCommands: readonly string[]): void {
     const favoriteItems = this.buildFavoriteItems();
 
     if (favoriteItems.length === 0) {
@@ -229,7 +216,7 @@ export class ToolsTreeProvider extends SimpleTreeDataProvider<ToolItem> {
       this.setChildren(FAVORITES_GROUP_ID, favoriteItems);
     }
 
-    if (changedCommand !== undefined) {
+    for (const changedCommand of changedCommands) {
       this.updateItem(`${TOOL_PREFIX}${changedCommand}`, {
         checkboxState: this.checkboxFor(changedCommand),
       });
@@ -244,7 +231,7 @@ export class ToolsTreeProvider extends SimpleTreeDataProvider<ToolItem> {
       label: this.l10n.t(category.label),
       icon: category.icon,
       contextValue: 'category',
-      collapsibleState: vscode.TreeItemCollapsibleState.Collapsed,
+      collapsibleState: TreeItemCollapsible.Collapsed,
       children: category.tools.map((tool) => this.toToolItem(tool)),
     }));
 
@@ -262,7 +249,7 @@ export class ToolsTreeProvider extends SimpleTreeDataProvider<ToolItem> {
       label: this.l10n.t('Favorites'),
       icon: 'star-full',
       contextValue: 'favorites',
-      collapsibleState: vscode.TreeItemCollapsibleState.Expanded,
+      collapsibleState: TreeItemCollapsible.Expanded,
       children,
     };
   }
@@ -302,10 +289,10 @@ export class ToolsTreeProvider extends SimpleTreeDataProvider<ToolItem> {
     };
   }
 
-  private checkboxFor(commandId: string): vscode.TreeItemCheckboxState {
+  private checkboxFor(commandId: string): TreeItemChecked {
     return this.favorites.get().includes(commandId)
-      ? vscode.TreeItemCheckboxState.Checked
-      : vscode.TreeItemCheckboxState.Unchecked;
+      ? TreeItemChecked.Checked
+      : TreeItemChecked.Unchecked;
   }
 }
 

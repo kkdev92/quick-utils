@@ -24,6 +24,7 @@ Before reporting a problem or working on this project, read the [project guide](
 - [Quick Start](#quick-start)
 - [Why Quick Utils](#why-quick-utils)
 - [Usage](#usage)
+- [Extension API](#extension-api)
 - [Known Limitations](#known-limitations)
 - [Configuration](#configuration)
 - [How It Works](#how-it-works)
@@ -45,8 +46,9 @@ Before reporting a problem or working on this project, read the [project guide](
 - **Scratchpad**: A sidebar panel for converting text you are *not* editing, without pasting it into a file first
 - **Nothing Half-Done**: A transform that rejects its input — decoding prose as Base64, reformatting broken JSON — says so with the document untouched, never partway through
 - **Digests and HMAC**: SHA-256/384/512, SHA-1 and MD5, plus HMAC against a secret held in the OS keychain rather than in your settings — read as text, hex or Base64, because a 64-character hex secret is a 32-byte key
-- **Regex Tester That Cannot Hang**: Patterns run in a worker thread with a time budget, so a catastrophically backtracking pattern is abandoned instead of freezing the editor
+- **Regex Tester That Cannot Hang**: Patterns run in a worker thread with a time budget, so a catastrophically backtracking pattern is abandoned instead of freezing the editor. Send it a selection from the editor's context menu
 - **Selection Statistics**: Characters, graphemes, words, lines and UTF-8 bytes — word counts come from Unicode segmentation, so they are right for Japanese and Chinese too
+- **Extension API**: Other extensions can run the same transforms on a string through `listTransforms()` and `transform(id, input)`, without touching the editor
 - **Local by Design**: No network requests, no telemetry, no bundled service client
 - **Localised**: English and Japanese, for both the UI and the command palette
 
@@ -179,11 +181,17 @@ from the editor, loaded from a file, or gathered from a glob — file and glob
 subjects are re-read when anything they cover changes on disk, which is what
 makes them useful against logs that are still being written.
 
+Select text and choose **Quick Utils → Test Selection in Regex Tester** from
+the editor context menu to try the current pattern on that selection. The
+command opens or reuses the tester and replaces its subject. Clicking a match
+selects the corresponding text in the source file.
+
 ### Sidebar
 
 The **Scratchpad** view converts text without touching any document: paste,
 pick a transform, then copy the result, insert it at the cursor, or feed it
-back in to chain another transform.
+back in to chain another transform. Inserting replaces the primary selection
+when text is selected.
 
 The **Tools** view lists everything by category; tick a checkbox to add a tool
 to **Favorites**, and drag favourites to reorder them. The **History** view
@@ -192,6 +200,31 @@ worth keeping — hover for it, or use the row's buttons to copy it or apply the
 same operation again.
 
 ---
+
+## Extension API
+
+Other VS Code extensions can use Quick Utils to transform a string in memory.
+Activate `kkdev92.quick-utils` and use `listTransforms()` to discover the same
+IDs that drive the transform picker.
+
+```ts
+interface QuickUtilsApi {
+  listTransforms(): readonly string[];
+  transform(id: string, input: string): string;
+}
+
+const extension = vscode.extensions.getExtension<QuickUtilsApi>('kkdev92.quick-utils');
+if (extension) {
+  const api = await extension.activate();
+  const result = api.transform('case.camel', 'total price'); // totalPrice
+}
+```
+
+`transform` returns synchronously and uses the configured indentation and sort
+locale. It leaves the editor, clipboard and operation history untouched.
+An unknown ID throws an error with code `UNKNOWN_TRANSFORM`, and non-string
+arguments throw `INVALID_TRANSFORM_ARGUMENTS`. Conversions such as JSON parsing
+and Base64 decoding also throw for malformed input.
 
 ## Known Limitations
 
@@ -206,8 +239,8 @@ same operation again.
 - **Word counts depend on the display language.** Segmentation for Chinese,
   Japanese and Thai is dictionary-based, so the same text can count differently
   under a different VS Code display language
-- **A pipeline runs in list order**, not in the order you ticked the boxes —
-  the API reports the former and not the latter, and the prompt says so
+- **A pipeline runs in the order shown in the picker.** One Undo restores
+  all selections to their text before the pipeline ran.
 - **No file-level batch operations.** Everything acts on the active editor;
   there is no "run this across the workspace"
 
@@ -219,7 +252,7 @@ same operation again.
 | --- | --- | --- |
 | `quickUtils.logLevel` | `info` | Log level for the *Quick Utils* output channel |
 | `quickUtils.datePatterns` | 8 patterns | Patterns offered by **Insert Date / Time** |
-| `quickUtils.jsonIndent` | `editor` | JSON indentation. `editor` follows `editor.tabSize` |
+| `quickUtils.jsonIndent` | `editor` | JSON indentation. `editor` follows `editor.tabSize`, including folder and language overrides for the document being transformed |
 | `quickUtils.historySize` | `100` | Operations kept in History. `0` records nothing |
 | `quickUtils.historyPageSize` | `50` | Rows shown before a "Load more…" entry |
 | `quickUtils.hashAlgorithm` | `sha256` | Algorithm preselected in the digest picker |
@@ -322,7 +355,8 @@ expected to work; please open an issue if one does not.
   the failure says so
 - **Something looks wrong and you want to report it**: run **Quick Utils:
   Report State**, which opens a Markdown summary of your settings, their
-  sources, and what the extension has stored. Attach it to the issue.
+  sources, what the extension has stored, and how many commands and views it
+  registers. Attach it to the issue.
   **Collect Diagnostics to Output** writes the same report to a dedicated
   output channel and copies it to the clipboard
 

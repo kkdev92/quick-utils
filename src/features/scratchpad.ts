@@ -84,7 +84,8 @@ export function resolveScratchpad(
         message: context.l10n.t('Open a file first — there is no active editor.'),
       };
     }
-    const inserted = await editor.transformSelection(() => text);
+    const selection = editor.selections[0];
+    const inserted = selection !== undefined && await editor.replace(selection, text);
     return inserted
       ? { inserted }
       : {

@@ -271,6 +271,16 @@ element<HTMLButtonElement>('from-glob').addEventListener('click', () => {
 // Pushed by the host when a subject loaded from a file or glob changes on disk.
 rpc.onEvent('subject', applySubject);
 
+rpc.onRequest('setSubject', (subject) => {
+  applySubject(subject);
+  return null;
+});
+
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) {
+    rpc.emit('ready', null);
+  }
+});
 rpc.emit('ready', null);
 if (patternInput.value.length > 0) {
   void run();

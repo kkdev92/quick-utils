@@ -12,6 +12,8 @@
 
 import {
   FileWatchers,
+  ModuleCompatibility,
+  describePlan,
   Localization,
   Log,
   Operations,
@@ -34,6 +36,7 @@ import {
 
 import * as vscode from 'vscode';
 
+import { createQuickUtilsApi } from './core/api';
 import { KIT_VERSION } from './core/build';
 import * as Cmd from './core/commands';
 import { EditorSettings, Settings, resolveJsonIndent } from './core/config';
@@ -73,7 +76,7 @@ import {
   setDefaultSecret,
   type HashContext,
 } from './features/hash';
-import { HistoryStore, HistoryTreeProvider, describeHistoryEntry } from './features/history';
+import { HistoryStore, HistoryTreeProvider, describeHistoryEntry, trackHistoryMenu } from './features/history';
 import { registerDecodeHover } from './features/hover';
 import {
   JsonStatus,
@@ -90,14 +93,14 @@ import {
   reloadPresets,
   type PresetContext,
 } from './features/presets';
-import { disposeRegexTester, initialiseRegexTester, openRegexTester } from './features/regexTester';
+import { disposeRegexTester, initialiseRegexTester, openRegexTester, testSelection } from './features/regexTester';
 import {
   extractMatches,
   replaceByPattern,
   type ReplaceContext,
 } from './features/replaceMatches';
 import { resolveScratchpad } from './features/scratchpad';
-import { FavoritesStore, ToolsTreeProvider } from './features/tools';
+import { createToolsDragAndDrop, ToolsTreeProvider } from './features/tools';
 import {
   applyTransformById,
   pickAndTransform,
@@ -107,7 +110,6 @@ import {
 } from './features/transform';
 import { watchFiles, type WatchContext } from './features/watch';
 import { RegexClient, defaultWorkerPath } from './regex/client';
-import { TOOLS_DRAG_MIME } from './core/constants';
 import type { RegexTesterSchema, ScratchpadSchema } from './webview/protocol';
 
 // ---- Tokens for what this extension provides itself -----------------------
@@ -115,8 +117,6 @@ import type { RegexTesterSchema, ScratchpadSchema } from './webview/protocol';
 const Registry: ServiceToken<TransformRegistry> =
   serviceToken<TransformRegistry>('quickUtils.registry');
 const History: ServiceToken<HistoryStore> = serviceToken<HistoryStore>('quickUtils.history');
-const Favorites: ServiceToken<FavoritesStore> =
-  serviceToken<FavoritesStore>('quickUtils.favorites');
 const Regex: ServiceToken<RegexClient> = serviceToken<RegexClient>('quickUtils.regexClient');
 const Report: ServiceToken<ReportChannel> = serviceToken<ReportChannel>('quickUtils.report');
 const Build: ServiceToken<BuildInfo> = serviceToken<BuildInfo>('quickUtils.build');
@@ -140,7 +140,7 @@ function extensionVersion(): string {
   return (packaged?.packageJSON as { version?: string } | undefined)?.version ?? 'unknown';
 }
 
-const quickUtils = defineModule('quickUtils', { uses }, (module): undefined => {
+const quickUtils = defineModule('quickUtils', { uses, compatibility: ModuleCompatibility.WorkspaceNode }, (module): undefined => {
   // ---- What is persisted, and what is configurable -----------------------
 
   module.settings.add(Settings);
@@ -165,7 +165,7 @@ const quickUtils = defineModule('quickUtils', { uses }, (module): undefined => {
     inject: { config: Settings.token, editorConfig: EditorSettings.token, l10n: Localization },
     create: ({ config, editorConfig, l10n }) =>
       createTransformRegistry({
-        jsonIndent: () => resolveJsonIndent(config, editorConfig),
+        jsonIndent: (scope) => resolveJsonIndent(config, editorConfig, scope),
         locale: () => l10n.language,
       }),
   });
@@ -176,11 +176,6 @@ const quickUtils = defineModule('quickUtils', { uses }, (module): undefined => {
       new HistoryStore(storage, config, log.withFields({ feature: 'history' })),
   });
 
-  module.services.singleton(Favorites, {
-    inject: { storage: FavoritesStorage.token },
-    create: ({ storage }) => new FavoritesStore(storage),
-  });
-
   module.services.singleton(Regex, {
     inject: { log: AppLog },
     create: ({ log }) => new RegexClient(defaultWorkerPath(), log.withFields({ feature: 'regex' })),
@@ -188,10 +183,16 @@ const quickUtils = defineModule('quickUtils', { uses }, (module): undefined => {
 
   module.services.singleton(Report, () => createReportChannel());
 
-  module.services.singleton(Build, () => ({
-    extensionVersion: extensionVersion(),
-    kitVersion: KIT_VERSION,
-  }));
+  module.services.transient(Build, () => {
+    const description = describePlan(plan);
+    return {
+      extensionVersion: extensionVersion(),
+      kitVersion: KIT_VERSION,
+      commands: description.commands.length,
+      views: description.treeViews.length + description.webviewViews.length,
+      generatedAt: new Date(),
+    };
+  });
 
   module.services.singleton(Presets, () => new PresetStore());
 
@@ -210,7 +211,7 @@ const quickUtils = defineModule('quickUtils', { uses }, (module): undefined => {
   // A service rather than a tree-view local: the checkbox handler and the
   // reset command both drive the same provider.
   module.services.singleton(Tools, {
-    inject: { registry: Registry, favorites: Favorites, l10n: Localization, log: AppLog },
+    inject: { registry: Registry, favorites: FavoritesStorage.token, l10n: Localization, log: AppLog },
     create: ({ registry, favorites, l10n, log }) =>
       new ToolsTreeProvider(registry, favorites, l10n, log.withFields({ feature: 'tools' })),
   });
@@ -236,16 +237,10 @@ const quickUtils = defineModule('quickUtils', { uses }, (module): undefined => {
     id: VIEWS.TOOLS,
     inject: { tools: Tools },
     resolveProvider: ({ tools }) => tools,
-    options: {
+    options: ({ tools }) => ({
       showCollapseAll: true,
-      // Dropping a category row onto Favorites is natural, but the controller
-      // only receives ids and a category id maps to no command — those drops
-      // are ignored, so the checkbox stays the single way to add a favourite.
-      dragAndDrop: {
-        mimeType: TOOLS_DRAG_MIME,
-        onDrop: () => undefined,
-      },
-    },
+      dragAndDrop: createToolsDragAndDrop(tools),
+    }),
   });
 
   module.webviews.addView({
@@ -353,6 +348,12 @@ const quickUtils = defineModule('quickUtils', { uses }, (module): undefined => {
         watcher.dispose();
       });
     },
+  });
+
+  module.hostedServices.background({
+    id: 'quickUtils.historyMenu',
+    inject: { commands: Commands, history: History },
+    run: trackHistoryMenu,
   });
 
   module.hostedServices.add({
@@ -510,6 +511,11 @@ const quickUtils = defineModule('quickUtils', { uses }, (module): undefined => {
     execute: (_operation, _args, context: TesterServices) => openRegexTester(context),
   });
 
+  module.commands.handleTextEditor(Cmd.TestSelection, {
+    inject: testing,
+    execute: (_operation, editor, _args, context: TesterServices) => testSelection(context, editor),
+  });
+
   module.commands.handle(Cmd.ReportState, {
     inject: reporting,
     execute: (_operation, _args, context: DiagnosticsContext) => reportState(context),
@@ -573,16 +579,14 @@ const quickUtils = defineModule('quickUtils', { uses }, (module): undefined => {
   });
 
   module.commands.handle(Cmd.ToolsResetFavorites, {
-    inject: { favorites: Favorites, tools: Tools },
-    execute: async (_operation, _args, { notify, l10n, favorites, tools }) => {
+    inject: { tools: Tools },
+    execute: async (_operation, _args, { notify, l10n, tools }) => {
       const confirmed = await notify.confirm(l10n.t('Remove all favorites?'), {
         severity: 'info',
         yesText: l10n.t('Remove'),
       });
       if (confirmed) {
-        await favorites.reset();
-        // Removes the (now empty) Favorites group; expanded categories survive.
-        tools.syncFavorites();
+        await tools.resetFavorites();
       }
     },
   });
@@ -610,7 +614,14 @@ const quickUtils = defineModule('quickUtils', { uses }, (module): undefined => {
   return undefined;
 });
 
-const app = defineExtension({ name: EXTENSION_NAME, modules: [quickUtils] });
+const app = defineExtension({
+  name: EXTENSION_NAME,
+  modules: [quickUtils],
+  exports: {
+    inject: { registry: Registry },
+    create: ({ registry }) => createQuickUtilsApi(registry),
+  },
+});
 
 /**
  * The compiled plan, for tests that run the application rather than the bundle.

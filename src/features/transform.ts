@@ -10,8 +10,6 @@
 
 import * as vscode from 'vscode';
 import {
-  RetryExhaustedError,
-  retry,
   toPickItem,
   toPickSeparator,
   withTiming,
@@ -21,9 +19,10 @@ import {
   type StatusBarService,
   type TypedStorage,
 } from '@kkdev92/vscode-ext-kit';
-// Both are vscode-free, so they ship as their own subpaths.
+import { RetryExhaustedError, retry } from '@kkdev92/vscode-ext-kit/retry';
 
 import { translatable } from '../core/i18n';
+import { documentScope } from '../core/config';
 import type { Services } from '../core/services';
 import type { TransformRegistry } from '../core/transforms';
 import type { TransformDescriptor, TransformKind } from '../core/types';
@@ -171,7 +170,8 @@ async function applyTransform(
 
   let outputs: string[];
   try {
-    outputs = inputs.map((input) => transform.apply(input));
+    const scope = documentScope(editor);
+    outputs = inputs.map((input) => transform.apply(input, scope));
   } catch (error) {
     // The lib layer's messages are written for this moment ("Input decodes to
     // bytes that are not valid UTF-8 text"), so they are shown verbatim.

@@ -32,6 +32,7 @@
   "command.manageSecrets.title": "シークレットを管理…",
   "command.inspect.title": "選択範囲を計測",
   "command.openRegexTester.title": "正規表現テスターを開く",
+  "command.testSelection.title": "選択範囲を正規表現テスターでテスト",
   "command.reportState.title": "状態レポートを出力 (不具合報告用)",
   "command.history.clear.title": "履歴を消す",
   "command.history.copy.title": "出力をコピー",
