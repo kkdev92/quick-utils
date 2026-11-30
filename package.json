@@ -235,6 +235,12 @@
         "category": "Quick Utils"
       },
       {
+        "command": "quickUtils.testSelection",
+        "title": "%command.testSelection.title%",
+        "category": "Quick Utils",
+        "enablement": "editorHasSelection"
+      },
+      {
         "command": "quickUtils.reportState",
         "title": "%command.reportState.title%",
         "category": "Quick Utils"
@@ -374,6 +380,11 @@
         {
           "command": "quickUtils.extractMatches",
           "group": "2_pattern@2"
+        },
+        {
+          "command": "quickUtils.testSelection",
+          "when": "editorHasSelection",
+          "group": "2_pattern@3"
         }
       ],
       "view/title": [
@@ -384,7 +395,7 @@
         },
         {
           "command": "quickUtils.history.clear",
-          "when": "view == quickUtils.history",
+          "when": "view == quickUtils.history && quickUtils.hasHistory",
           "group": "navigation@1"
         }
       ],
@@ -554,7 +565,8 @@
     "l10n:write": "node scripts/l10n.mjs --write",
     "test": "npm run test:unit && npm run test:integration",
     "test:unit": "vitest run --project unit",
-    "test:integration": "npm run bundle && vitest run --project integration",
+    "check:kit": "vscode-ext-kit plan dist/extension.js --check && vscode-ext-kit manifest dist/extension.js",
+    "test:integration": "npm run bundle && npm run check:kit && vitest run --project integration",
     "test:eh": "npm run bundle && node test/eh/run.mjs",
     "demo:eh": "npm run bundle && node test/eh/run.mjs --demo",
     "test:coverage": "vitest run --project unit --coverage",
@@ -579,6 +591,6 @@
     "vitest": "^4.1.10"
   },
   "dependencies": {
-    "@kkdev92/vscode-ext-kit": "^7.1.0"
+    "@kkdev92/vscode-ext-kit": "^7.2.0"
   }
 }

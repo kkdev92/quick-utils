@@ -32,6 +32,7 @@
   "command.manageSecrets.title": "Manage Secrets…",
   "command.inspect.title": "Inspect Selection",
   "command.openRegexTester.title": "Open Regex Tester",
+  "command.testSelection.title": "Test Selection in Regex Tester",
   "command.reportState.title": "Report State (for bug reports)",
   "command.history.clear.title": "Clear History",
   "command.history.copy.title": "Copy Output",

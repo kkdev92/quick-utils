@@ -18,6 +18,7 @@ import assert from 'node:assert/strict';
 
 import * as vscode from 'vscode';
 
+import type { QuickUtilsApi } from '../../src/core/api';
 import { COMMANDS } from '../../src/core/constants';
 
 const EXTENSION_ID = 'kkdev92.quick-utils';
@@ -112,6 +113,19 @@ const cases: readonly Case[] = [
       assert.ok(extension !== undefined, `${EXTENSION_ID} is not present in this host`);
       await extension.activate();
       assert.equal(extension.isActive, true);
+    },
+  },
+
+  {
+    name: 'another extension can activate Quick Utils and transform supplied text',
+    run: async () => {
+      const extension = vscode.extensions.getExtension<QuickUtilsApi>(EXTENSION_ID);
+      assert.ok(extension);
+      const api = await extension.activate();
+      assert.equal(api, extension.exports);
+      assert.ok(api.listTransforms().includes('codec.base64Decode'));
+      assert.equal(api.transform('codec.base64Decode', 'aGVsbG8='), 'hello');
+      assert.throws(() => api.transform('missing', 'hello'), { code: 'UNKNOWN_TRANSFORM' });
     },
   },
 

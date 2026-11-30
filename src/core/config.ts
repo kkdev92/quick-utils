@@ -13,7 +13,11 @@
 import {
   defineSettings,
   setting,
+  SettingContributionScope,
+  SettingsValidationPolicy,
+  type ActiveEditor,
   type SettingsAccessor,
+  type SettingsScope,
   type SettingsValues,
 } from '@kkdev92/vscode-ext-kit';
 
@@ -23,6 +27,7 @@ import { resolveIndent } from '../lib/json';
 
 export const Settings = defineSettings({
   section: EXTENSION_ID,
+  policy: SettingsValidationPolicy.Lenient,
   values: {
     [CONFIG.LOG_LEVEL]: setting.enum({
       values: ['trace', 'debug', 'info', 'warn', 'error'],
@@ -70,7 +75,11 @@ export type Config = SettingsAccessor<ConfigValues>;
 export const EditorSettings = defineSettings({
   section: 'editor',
   values: {
-    tabSize: setting.integer({ default: 4, minimum: 1, maximum: 16 }),
+    tabSize: setting.integer({
+      default: 4,
+      minimum: 1,
+      scope: SettingContributionScope.LanguageOverridable,
+    }),
   },
   contributed: false,
 });
@@ -79,6 +88,11 @@ export const EditorSettings = defineSettings({
 export type EditorConfig = SettingsAccessor<SettingsValues<(typeof EditorSettings)['values']>>;
 
 /** Current JSON indentation, from `jsonIndent` and `editor.tabSize`. */
-export function resolveJsonIndent(config: Config, editor: EditorConfig): number | '\t' {
-  return resolveIndent(config.read().get(CONFIG.JSON_INDENT), editor.read().get('tabSize'));
+export function resolveJsonIndent(config: Config, editor: EditorConfig, scope?: SettingsScope): number | '\t' {
+  return resolveIndent(config.read(scope).get(CONFIG.JSON_INDENT), editor.read(scope).get('tabSize'));
+}
+
+/** Scope settings to the document retained by a text-editor command. */
+export function documentScope(editor: ActiveEditor): SettingsScope {
+  return { resource: editor.location()?.uri, languageId: editor.languageId };
 }

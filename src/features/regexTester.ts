@@ -10,11 +10,11 @@
 
 import * as vscode from 'vscode';
 import {
-  DisposableCollection,
   generateCSP,
   generateNonce,
   s,
   validateSchema,
+  type ActiveEditor,
   type ManagedFileWatcher,
   type ManagedWebviewPanel,
 } from '@kkdev92/vscode-ext-kit';
@@ -23,6 +23,7 @@ import { CONFIG, EXTENSION_ID, REGEX_MATCH_LIMIT, REGEX_TESTER_VIEW_TYPE } from 
 import type { TesterServices } from '../core/services';
 import { RegexError } from '../lib/regex';
 import { RegexTimeoutError } from '../regex/client';
+import { validateWorkspaceGlob } from './workspaceGlob';
 // The RPC contract lives in a vscode-free module so the page script bundle is
 // typed against the exact same interfaces — see src/webview/protocol.ts.
 import type { RegexTesterSchema, Subject } from '../webview/protocol';
@@ -54,13 +55,52 @@ const testParamsSchema = s.object({
 
 type TesterPanel = ManagedWebviewPanel<RegexTesterSchema>;
 
+interface EditorSubject {
+  readonly subject: Subject;
+  readonly uri: vscode.Uri | undefined;
+  readonly offset: number;
+}
+
 /** At most one tester panel exists; a second invocation reveals the first. */
-let current: TesterPanel | undefined;
+let current: { panel: TesterPanel; useSelection(selection: EditorSubject): void } | undefined;
+
+function editorSubject(
+  context: TesterServices,
+  editor: ActiveEditor,
+  selection: string
+): EditorSubject {
+  const location = editor.location();
+  const start = editor.selections[0]?.start;
+  return {
+    subject: {
+      name: location?.uri.path.split('/').pop() ?? context.l10n.t('editor'),
+      text: selection || editor.text(),
+    },
+    uri: location === undefined ? undefined : vscode.Uri.parse(location.uri.toString()),
+    offset: selection.length > 0 && start !== undefined ? (editor.offsetsAt([start])[0] ?? 0) : 0,
+  };
+}
+
+/** Captures the selection before revealing the tester changes focus. */
+export async function testSelection(context: TesterServices, editor: ActiveEditor): Promise<void> {
+  const selection = editor.selectedText();
+  if (selection.length === 0) {
+    await context.notify.info(context.l10n.t('Select some text first.'));
+    return;
+  }
+  await openRegexTester(context, editorSubject(context, editor, selection));
+}
 
 /** Opens the tester, or reveals it if already open. */
-export async function openRegexTester(context: TesterServices): Promise<void> {
+export async function openRegexTester(
+  context: TesterServices,
+  selection?: EditorSubject
+): Promise<void> {
   if (current !== undefined) {
-    current.reveal(vscode.ViewColumn.Beside);
+    current.panel.reveal(vscode.ViewColumn.Beside);
+    if (selection !== undefined) {
+      current.useSelection(selection);
+    }
     return;
   }
 
@@ -71,7 +111,12 @@ export async function openRegexTester(context: TesterServices): Promise<void> {
     enableScripts: true,
   });
 
-  await initialiseRegexTester(context, panel);
+  try {
+    await initialiseRegexTester(context, panel, selection);
+  } catch (error) {
+    panel.dispose();
+    throw error;
+  }
 }
 
 /**
@@ -84,40 +129,115 @@ export async function openRegexTester(context: TesterServices): Promise<void> {
  */
 export async function initialiseRegexTester(
   context: TesterServices,
-  panel: TesterPanel
+  panel: TesterPanel,
+  selection?: EditorSubject
 ): Promise<void> {
-  current?.dispose();
-  current = panel;
+  current?.panel.dispose();
 
   /** The document a subject was taken from, so matches can be revealed in it. */
   let boundDocument: vscode.Uri | undefined;
+  let boundOffset = 0;
 
-  /**
-   * Whatever keeps the current subject up to date — a single-file watcher, or a
-   * glob watcher. Grouped so that switching sources tears the previous one down
-   * without each call site remembering to.
-   */
-  const subjectSources = new DisposableCollection();
+  let subjectWatcher: ManagedFileWatcher | undefined;
+  let sourceRequest = 0;
+  let ready = false;
+  let pending: Subject | undefined;
+  let sending: AbortController | undefined;
 
-  panel.onDidDispose(() => {
-    subjectSources.dispose();
-    if (current === panel) {
-      current = undefined;
+  // Keep a selection until the page acknowledges it. Hiding a panel can
+  // destroy its page while the host and its current source stay alive.
+  async function deliverSelection(): Promise<void> {
+    if (!ready || pending === undefined || sending !== undefined) {
+      return;
+    }
+    const controller = new AbortController();
+    sending = controller;
+    try {
+      await panel.rpc.request('setSubject', pending, {
+        signal: controller.signal,
+        timeoutMs: 5000,
+      });
+      if (!controller.signal.aborted) {
+        pending = undefined;
+      }
+    } catch (error) {
+      if (!controller.signal.aborted) {
+        context.logger.warn('Could not deliver the regex selection', { error: String(error) });
+        await context.notify.warn(
+          context.l10n.t('The Regex Tester could not load the selection. Try again.')
+        );
+      }
+    } finally {
+      if (sending === controller) {
+        sending = undefined;
+      }
+    }
+  }
+
+  function setSource(uri?: vscode.Uri, watcher?: ManagedFileWatcher, offset = 0): void {
+    sending?.abort();
+    sending = undefined;
+    pending = undefined;
+    subjectWatcher?.dispose();
+    subjectWatcher = watcher;
+    boundDocument = uri;
+    boundOffset = offset;
+  }
+
+  function useSelection(selected: EditorSubject): void {
+    ++sourceRequest;
+    setSource(selected.uri, undefined, selected.offset);
+    pending = selected.subject;
+    void deliverSelection();
+  }
+
+  current = { panel, useSelection };
+  if (selection !== undefined) {
+    useSelection(selection);
+  }
+
+  panel.onDidChangeVisibility((visible) => {
+    if (!visible) {
+      ready = false;
+      sending?.abort();
+      sending = undefined;
     }
   });
+  panel.rpc.onEvent('ready', () => {
+    ready = true;
+    void deliverSelection();
+  });
 
-  const nonce = generateNonce();
-  await panel.setHtmlFromTemplate('media/webview/regex-tester.html', {
-    csp: generateCSP(panel, { nonce }),
-    nonce,
-    title: context.l10n.t('Regex Tester'),
-    patternLabel: context.l10n.t('Pattern'),
-    flagsLabel: context.l10n.t('Flags'),
-    subjectLabel: context.l10n.t('Subject text'),
-    fromEditorLabel: context.l10n.t('From editor'),
-    fromFileLabel: context.l10n.t('From file…'),
-    fromGlobLabel: context.l10n.t('From glob…'),
-    noMatchesLabel: context.l10n.t('No matches'),
+  function follow(
+    watcher: ManagedFileWatcher,
+    read: () => Promise<Subject | undefined>,
+    uri?: vscode.Uri
+  ): void {
+    setSource(uri, watcher);
+    let revision = 0;
+    watcher.onDidChange((events) => {
+      if (uri !== undefined && !events.some((event) => event.uri.toString() === uri.toString())) {
+        return;
+      }
+      const requested = ++revision;
+      void read()
+        .then((subject) => {
+          if (subject !== undefined && subjectWatcher === watcher && requested === revision) {
+            panel.rpc.emit('subject', subject);
+          }
+        })
+        .catch((error: unknown) => {
+          context.logger.debug('Could not re-read the regex subject', { error: String(error) });
+        });
+    });
+  }
+
+  panel.onDidDispose(() => {
+    ++sourceRequest;
+    setSource();
+    if (current?.panel === panel) {
+      current = undefined;
+    }
   });
 
   panel.rpc.onRequest('test', async (params) => {
@@ -143,14 +263,12 @@ export async function initialiseRegexTester(
     try {
       // An operation of its own: the scan needs a signal that dies with the
       // extension, and an RPC handler is not a command so nothing hands it one.
-      const { matches, truncated } = await context.operations.run(
-        'regexTester.test',
-        (operation) =>
-          context.client.run(
-            { pattern, flags, input, limit: REGEX_MATCH_LIMIT },
-            timeoutMs,
-            operation.signal
-          )
+      const { matches, truncated } = await context.operations.run('regexTester.test', (operation) =>
+        context.client.run(
+          { pattern, flags, input, limit: REGEX_MATCH_LIMIT },
+          timeoutMs,
+          operation.signal
+        )
       );
       return { matches, truncated, summary: summarise(context, matches.length, truncated) };
     } catch (error) {
@@ -172,92 +290,85 @@ export async function initialiseRegexTester(
   });
 
   panel.rpc.onRequest('loadFromEditor', () => {
+    ++sourceRequest;
     // The tester itself is not a text editor, so the active editor already
     // points at the document beside it.
     const source = context.editors.active;
-    const location = source?.location();
-    if (source === undefined || location === undefined) {
+    if (source === undefined) {
       return null;
     }
-
-    const selection = source.selectedText();
-    boundDocument = vscode.Uri.parse(location.uri.toString());
-    subjectSources.dispose();
-
-    return {
-      name: location.uri.path.split('/').pop() ?? context.l10n.t('editor'),
-      text: selection.length > 0 ? selection : source.text(),
-    };
+    const selected = editorSubject(context, source, source.selectedText());
+    setSource(selected.uri, undefined, selected.offset);
+    return selected.subject;
   });
 
   panel.rpc.onRequest('loadFromFile', async () => {
+    const request = ++sourceRequest;
     const picked = await vscode.window.showOpenDialog({
       canSelectMany: false,
       openLabel: context.l10n.t('Use as subject'),
     });
     const uri = picked?.[0];
-    if (uri === undefined) {
+    if (uri === undefined || request !== sourceRequest) {
       return null;
     }
 
     const subject = await readSubject(context, uri);
-    if (subject === undefined) {
+    if (subject === undefined || request !== sourceRequest) {
       return null;
     }
 
-    boundDocument = uri;
-
-    // Keep the subject current: testing a pattern against a log file that is
-    // still being written is a large part of why loading from a file is useful.
-    subjectSources.dispose();
-    subjectSources.add(
-      watchSubjectFile(context, uri, (updated) => {
-        panel.rpc.emit('subject', updated);
-      })
+    // A relative pattern can watch a picked file outside the workspace. A
+    // name containing glob syntax needs an exact URI check in the listener.
+    const name = subject.name;
+    const watcher = context.watchers.watch({
+      patterns: {
+        baseUri: vscode.Uri.joinPath(uri, '..'),
+        pattern: /[*?[\]{}]/u.test(name) ? '*' : name,
+      },
+      debounceDelay: 300,
+      maxWait: 1000,
+      events: ['create', 'change'],
+    });
+    follow(
+      watcher,
+      async () => ({
+        name,
+        text: new TextDecoder().decode(await vscode.workspace.fs.readFile(uri)),
+      }),
+      uri
     );
 
     return subject;
   });
 
   panel.rpc.onRequest('loadFromGlob', async () => {
+    const request = ++sourceRequest;
     const glob = await context.ask.text({
       prompt: context.l10n.t('Glob pattern, relative to the workspace'),
       placeHolder: 'logs/**/*.log',
       value: '**/*.log',
-      validate: (value) =>
-        value.trim().length === 0 ? context.l10n.t('Enter a pattern.') : undefined,
+      validate: (value) => validateWorkspaceGlob(value, context.l10n),
     });
-    if (glob === undefined) {
+    if (glob === undefined || request !== sourceRequest) {
       return null;
     }
 
     const subject = await readGlob(context, glob.trim());
-    if (subject === undefined) {
+    if (subject === undefined || request !== sourceRequest) {
       return null;
     }
-
-    // A glob spans files, so there is no single document to reveal a match in.
-    boundDocument = undefined;
 
     // Unlike the single-file case, this genuinely needs the batching watcher:
     // a rotating log directory produces bursts of events across many paths, and
     // re-reading every file once per burst is the point of the debounce.
-    subjectSources.dispose();
     const watcher = context.watchers.watch({
       patterns: glob.trim(),
       ignorePatterns: ['**/node_modules/**', '**/.git/**'],
       debounceDelay: 500,
       maxBatchSize: 200,
     });
-    watcher.onDidChange((): void => {
-      void (async (): Promise<void> => {
-        const updated = await readGlob(context, glob.trim());
-        if (updated !== undefined) {
-          panel.rpc.emit('subject', updated);
-        }
-      })();
-    });
-    subjectSources.add(watcher);
+    follow(watcher, () => readGlob(context, glob.trim(), false));
 
     return subject;
   });
@@ -266,30 +377,38 @@ export async function initialiseRegexTester(
     if (boundDocument === undefined) {
       return null;
     }
+    const offset = boundOffset + index;
     const document = await vscode.workspace.openTextDocument(boundDocument);
     const editor = await vscode.window.showTextDocument(document, {
       viewColumn: vscode.ViewColumn.One,
       preserveFocus: true,
     });
     const range = new vscode.Range(
-      document.positionAt(index),
-      document.positionAt(index + length)
+      document.positionAt(offset),
+      document.positionAt(offset + length)
     );
     editor.selection = new vscode.Selection(range.start, range.end);
     editor.revealRange(range, vscode.TextEditorRevealType.InCenterIfOutsideViewport);
     return null;
   });
 
-  panel.rpc.onEvent('ready', () => {
-    context.logger.debug('Regex tester webview is ready');
+  const nonce = generateNonce();
+  await panel.setHtmlFromTemplate('media/webview/regex-tester.html', {
+    csp: generateCSP(panel, { nonce }),
+    nonce,
+    title: context.l10n.t('Regex Tester'),
+    patternLabel: context.l10n.t('Pattern'),
+    flagsLabel: context.l10n.t('Flags'),
+    subjectLabel: context.l10n.t('Subject text'),
+    fromEditorLabel: context.l10n.t('From editor'),
+    fromFileLabel: context.l10n.t('From file…'),
+    fromGlobLabel: context.l10n.t('From glob…'),
+    noMatchesLabel: context.l10n.t('No matches'),
   });
 }
 
 /** Reads a file as the subject, under a progress notification. */
-async function readSubject(
-  context: TesterServices,
-  uri: vscode.Uri
-): Promise<Subject | undefined> {
+async function readSubject(context: TesterServices, uri: vscode.Uri): Promise<Subject | undefined> {
   return context.operations.run('regexTester.readSubject', (operation) =>
     operation.progress.run(
       { title: context.l10n.t('Loading subject text…'), cancellable: true },
@@ -323,9 +442,13 @@ const GLOB_FILE_LIMIT = 50;
  * Each file is prefixed with its relative path, so a match found in the tester
  * can be traced back to where it came from.
  */
-async function readGlob(context: TesterServices, glob: string): Promise<Subject | undefined> {
+async function readGlob(
+  context: TesterServices,
+  glob: string,
+  notifyIfEmpty = true
+): Promise<Subject | undefined> {
   const found = await vscode.workspace.findFiles(glob, '**/node_modules/**', GLOB_FILE_LIMIT);
-  if (found.length === 0) {
+  if (found.length === 0 && notifyIfEmpty) {
     await context.notify.warn(context.l10n.t('No files matched that pattern.'));
     return undefined;
   }
@@ -371,37 +494,6 @@ async function readGlob(context: TesterServices, glob: string): Promise<Subject 
   );
 }
 
-/** Re-reads the subject file when it changes on disk. */
-function watchSubjectFile(
-  context: TesterServices,
-  uri: vscode.Uri,
-  onChange: (subject: Subject) => void
-): ManagedFileWatcher {
-  const watcher = context.watchers.watch({
-    patterns: uri.path,
-    debounceDelay: 300,
-    events: ['change'],
-  });
-
-  watcher.onDidChange((): void => {
-    void (async (): Promise<void> => {
-      try {
-        const bytes = await vscode.workspace.fs.readFile(uri);
-        onChange({
-          name: uri.path.split('/').pop() ?? context.l10n.t('file'),
-          text: new TextDecoder().decode(bytes),
-        });
-      } catch (error) {
-        // The file may have been deleted, or replaced while half-written; the
-        // subject already on screen stays as it is.
-        context.logger.debug('Could not re-read the subject file', { error: String(error) });
-      }
-    })();
-  });
-
-  return watcher;
-}
-
 /** Points at the setting, since raising it is the only real remedy. */
 async function warnAboutTimeout(context: TesterServices, timeoutMs: number): Promise<void> {
   const action = await context.notify.warn(
@@ -418,6 +510,6 @@ async function warnAboutTimeout(context: TesterServices, timeoutMs: number): Pro
 
 /** Closes the panel, if open. Called on deactivation. */
 export function disposeRegexTester(): void {
-  current?.dispose();
+  current?.panel.dispose();
   current = undefined;
 }

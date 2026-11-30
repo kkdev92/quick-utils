@@ -25,6 +25,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createMockExtensionContext } from '@kkdev92/vscode-ext-kit/testing';
 import vscodeMock from '@kkdev92/vscode-ext-kit/testing/vitest';
 
+import type { QuickUtilsApi } from '../../src/core/api';
 import { COMMANDS } from '../../src/core/constants';
 
 const bundlePath = join(__dirname, '../../dist/extension.js');
@@ -33,7 +34,7 @@ const require = createRequire(import.meta.url);
 interface ExtensionModule {
   // Both are async under v3: the host starts and stops modules in order, and
   // VS Code awaits each. A test that forgets to await sees nothing registered.
-  activate(context: unknown): Promise<void>;
+  activate(context: unknown): Promise<QuickUtilsApi>;
   deactivate(): Promise<void>;
 }
 
@@ -44,6 +45,7 @@ interface LoadableModule {
 }
 
 let extension: ExtensionModule;
+let api: QuickUtilsApi;
 let context: ReturnType<typeof createMockExtensionContext>;
 let restore: (() => void) | undefined;
 
@@ -77,7 +79,7 @@ beforeAll(async () => {
     readFileSync(join(__dirname, '../../package.json'), 'utf8')
   );
 
-  await extension.activate(context);
+  api = await extension.activate(context);
 });
 
 afterAll(async () => {
@@ -89,6 +91,11 @@ afterAll(async () => {
 });
 
 describe('activate', () => {
+  it('exposes transforms through the packaged extension API', () => {
+    expect(api.listTransforms()).toContain('case.camel');
+    expect(api.transform('case.camel', 'two words')).toBe('twoWords');
+  });
+
   it('exports the extension host entry points', () => {
     expect(typeof extension.activate).toBe('function');
     expect(typeof extension.deactivate).toBe('function');

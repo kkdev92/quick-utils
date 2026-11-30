@@ -42,6 +42,9 @@ export interface TestResult {
 }
 
 export interface RegexTesterSchema extends WebviewRpcSchema {
+  webviewRequests: {
+    setSubject: { params: Subject; result: null };
+  };
   hostRequests: {
     test: {
       params: { pattern: string; flags: string; input: string };

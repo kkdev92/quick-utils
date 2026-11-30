@@ -16,7 +16,7 @@ import { assertManifestMatches } from '@kkdev92/vscode-ext-kit/testing';
 
 import * as Contracts from '../../src/core/commands';
 import { Settings } from '../../src/core/config';
-import { COMMANDS, EXTENSION_ID, REGEX_TESTER_VIEW_TYPE, VIEWS } from '../../src/core/constants';
+import { COMMANDS, EXTENSION_ID, HAS_HISTORY, REGEX_TESTER_VIEW_TYPE, VIEWS } from '../../src/core/constants';
 
 interface Manifest {
   name: string;
@@ -38,6 +38,13 @@ const nlsEnglish = JSON.parse(
 ) as Record<string, string>;
 
 const declaredCommands = new Set(manifest.contributes.commands.map((entry) => entry.command));
+
+it('shows the Clear History toolbar action only for nonempty History', () => {
+  const clear = manifest.contributes.menus['view/title']?.find(
+    ({ command }) => command === COMMANDS.HISTORY_CLEAR
+  );
+  expect(clear?.when).toBe(`view == ${VIEWS.HISTORY} && ${HAS_HISTORY}`);
+});
 
 /**
  * Everything `src` is the authority for, in one call.

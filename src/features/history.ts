@@ -8,15 +8,18 @@ import {
   BaseTreeDataProvider,
   throttle,
   withPagination,
+  type CommandsService,
+  type HostedServiceContext,
   type LocalizationService,
   type Logger,
   type TreeItemData,
   type TypedStorage,
 } from '@kkdev92/vscode-ext-kit';
 
-import { COMMANDS, CONFIG } from '../core/constants';
+import { COMMANDS, CONFIG, HAS_HISTORY } from '../core/constants';
 import type { Config } from '../core/config';
 import { translatable } from '../core/i18n';
+import { MutationQueue } from '../core/mutationQueue';
 import { HISTORY_VERSION, type HistoryData, type HistoryEntry } from '../core/types';
 
 /**
@@ -90,9 +93,10 @@ const MAX_STORED_OUTPUT = 256;
 /** The persisted operation log. */
 export class HistoryStore implements vscode.Disposable {
   private readonly storage: TypedStorage<HistoryData>;
-  private readonly emitter = new vscode.EventEmitter<void>();
+  private readonly emitter = new vscode.EventEmitter<boolean>();
+  private readonly mutations = new MutationQueue();
 
-  /** Fires after any change to the stored entries. */
+  /** Fires after a successful mutation with whether any entries remain. */
   readonly onDidChange = this.emitter.event;
 
   constructor(
@@ -126,13 +130,15 @@ export class HistoryStore implements vscode.Disposable {
         : {}),
     };
 
-    const data = this.storage.get();
-    await this.storage.set({
-      version: HISTORY_VERSION,
-      entries: [trimmed, ...data.entries].slice(0, limit),
+    await this.mutations.run(async () => {
+      const data = this.storage.get();
+      await this.storage.set({
+        version: HISTORY_VERSION,
+        entries: [trimmed, ...data.entries].slice(0, limit),
+      });
+      this.emitter.fire(true);
+      this.logger.trace('history entry added', { id: entry.id });
     });
-    this.emitter.fire();
-    this.logger.trace('history entry added', { id: entry.id });
   }
 
   /** Every entry, most recent first. */
@@ -146,15 +152,50 @@ export class HistoryStore implements vscode.Disposable {
   }
 
   /** Removes every entry. */
-  async clear(): Promise<void> {
-    await this.storage.delete();
-    this.emitter.fire();
-    this.logger.info('History cleared');
+  clear(): Promise<void> {
+    return this.mutations.run(async () => {
+      await this.storage.delete();
+      this.emitter.fire(false);
+      this.logger.info('History cleared');
+    });
   }
 
   dispose(): void {
     this.emitter.dispose();
-    this.storage.dispose();
+  }
+}
+
+/** Keeps the Clear History toolbar action in sync over the hosted service's lifetime. */
+export async function trackHistoryMenu(
+  { signal, logger }: HostedServiceContext,
+  { commands, history }: { commands: CommandsService; history: HistoryStore }
+): Promise<void> {
+  if (signal.aborted) {
+    return;
+  }
+  const updates = new MutationQueue();
+  const publish = (value: boolean | undefined): Promise<void> =>
+    updates.run(async () => {
+      try {
+        await commands.execute('setContext', HAS_HISTORY, value);
+      } catch (error) {
+        logger.warn('Could not update the History toolbar', { error: String(error) });
+      }
+    });
+
+  const stopping = new Promise<void>((resolve) => {
+    signal.addEventListener('abort', () => resolve(), { once: true });
+  });
+  const changes = history.onDidChange((hasHistory) => {
+    void publish(hasHistory);
+  });
+  try {
+    await publish(history.count > 0);
+    await stopping;
+  } finally {
+    changes.dispose();
+    // An outstanding write must settle before the last write removes the key.
+    await publish(undefined);
   }
 }
 

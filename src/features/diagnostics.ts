@@ -9,14 +9,13 @@
  */
 
 import * as vscode from 'vscode';
+import type { ActiveEditor, SecretStore } from '@kkdev92/vscode-ext-kit';
 import {
   formatDateFor,
   formatNumberFor,
   formatRelativeTimeFor,
   pluralFor,
-  type ActiveEditor,
-  type SecretStore,
-} from '@kkdev92/vscode-ext-kit';
+} from '@kkdev92/vscode-ext-kit/format';
 
 import { CONFIG, EXTENSION_ID, EXTENSION_NAME, STORAGE } from '../core/constants';
 import type { Services } from '../core/services';
@@ -37,6 +36,9 @@ const REPORT_LOCALE = 'en-US';
 export interface BuildInfo {
   readonly extensionVersion: string;
   readonly kitVersion: string;
+  readonly commands: number;
+  readonly views: number;
+  readonly generatedAt: Date;
 }
 
 /** Collaborators the report needs. */
@@ -160,11 +162,11 @@ export async function buildReport(context: DiagnosticsContext): Promise<string> 
   const lastOperation =
     latest === undefined
       ? 'none recorded'
-      : `\`${latest.id}\`, ${describeAge(Date.now() - latest.timestamp)}`;
+      : `\`${latest.id}\`, ${describeAge(context.build.generatedAt.getTime() - latest.timestamp)}`;
 
   return `# Quick Utils — state report
 
-Generated ${formatDateFor(REPORT_LOCALE, new Date(), { dateStyle: 'medium', timeStyle: 'medium' })}
+Generated ${formatDateFor(REPORT_LOCALE, context.build.generatedAt, { dateStyle: 'medium', timeStyle: 'medium' })}
 
 ## Environment
 
@@ -173,6 +175,7 @@ Generated ${formatDateFor(REPORT_LOCALE, new Date(), { dateStyle: 'medium', time
 | Extension | ${context.build.extensionVersion} |
 | \`@kkdev92/vscode-ext-kit\` | ${context.build.kitVersion} |
 | VS Code | ${vscode.version} |
+| Extension plan | ${context.build.commands} commands, ${context.build.views} sidebar views |
 | Platform | ${process.platform} ${process.arch} |
 | Node | ${process.versions.node} |
 | Display language | ${context.l10n.language} |

@@ -7,6 +7,64 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Test Selection in Regex Tester**, in the editor context menu, sends the
+  primary selection to a new or open tester as its subject. Revealing a match
+  selects it in the source file, inside that selection.
+- An API for other extensions. Activating `kkdev92.quick-utils` returns
+  `listTransforms()` and `transform(id, input)`, which apply a transform to a
+  string without touching the editor, the clipboard or History.
+- Report State lists how many commands and sidebar views the extension
+  registers.
+
+### Changed
+
+- `@kkdev92/vscode-ext-kit` `^7.1.0` → `^7.2.0`. The kit's fixes to Undo
+  steps, the cursor, storage writes, tree views and webview replies apply
+  here, and its function form of a tree view's `options` is what lets the
+  Tools view take its drop handler from the view's provider. The VS Code floor
+  stays at 1.138, which is also what the kit requires.
+
+  **The bundle grows by 5,973 bytes (168,973 → 174,946), and the growth is
+  accounted for.** Built against both kit versions and compared, kit 7.2.0
+  itself adds 558 bytes: the editor's cursor, line count and Undo handling
+  (233), the `options` function in module declarations (94), where the
+  extension runs and the preflight that checks it (117), the application
+  runtime and its container (106) and typed storage (19), less 11 in the
+  status bar. The kit code this release starts to use adds 2,855:
+  `describePlan` for Report State (3,106) and `checkRelativePath` for Watch
+  Files (158), less the `DisposableCollection` the Regex Tester no longer
+  uses (443), plus 34 bytes of smaller shifts. This extension's own code
+  grows by 2,560 bytes, most of it the Regex Tester's selection subject and
+  file following (1,048), History's ordered writes and toolbar key (468, and
+  110 for the queue that orders storage writes) and the API (394). Each
+  webview script gains the kit's nonce generator (196), which the 7.2.0
+  client uses for per-page request IDs: the Regex Tester page grows by 418
+  bytes, 131 of them its acknowledged selection subject, and Scratchpad by
+  283. The regex worker is byte-for-byte what 0.7.1 shipped. `KIT_VERSION`
+  now reads `7.2.0`.
+- Watch Files accepts only a glob relative to the workspace, and shows its
+  progress as a notification with a Cancel button.
+- Clear History appears in the History toolbar only when there is history to
+  clear.
+
+### Fixed
+
+- Dragging favourites reorders them. The Tools view had ignored every drop.
+- **Remove All Favorites** also clears the checkboxes of the tools it removes.
+- A pipeline is one Undo step for all selections. Each stage had become a step
+  of its own.
+- JSON transforms follow `editor.tabSize` for the document being changed,
+  including folder and language overrides.
+- Scratchpad inserts at an empty cursor, where it reported that the editor had
+  rejected the edit.
+- Commands that finish at the same time keep all of their History entries and
+  favourite changes.
+- The Regex Tester follows a file picked from outside the workspace and a file
+  replaced on save, updates a glob subject when its last match is deleted, and
+  ignores a refresh that arrives after it has moved to another subject.
+
 ## [0.7.1] - 2026-10-24
 
 ### Changed
