@@ -7,6 +7,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+**Breaking: VS Code 1.146 or later is now required**, up from 1.138, in step with
+`@types/vscode` moving to `~1.146.0`. The two have to move together — `vsce`
+refuses to package an extension whose `@types/vscode` outruns its
+`engines.vscode`, and raising only the types would let code compile against an
+API the declared floor does not have.
+
+The floor is inherited: `@kkdev92/vscode-ext-kit` 7.3.0 raised its own
+`engines.vscode` to `^1.146.0`, and every extension built on it declares at least
+the same. Nothing this extension does changed. Installations on an older VS Code
+keep 0.8.x and stop receiving updates.
+
+### Changed
+
+- **Breaking:** `engines.vscode` raised from `^1.138.0` to `^1.146.0`, with
+  `@types/vscode` at `~1.146.0` to match.
+- `@kkdev92/vscode-ext-kit` `^7.2.0` → `^7.3.0`. That release raises the VS Code
+  floor and teaches the kit's test mock about timeline providers; nothing it
+  puts in an extension changed.
+
+  **The bundle does not grow, and that is accounted for.** Built against both
+  kit versions and compared, every kit module contributes the same bytes as
+  under 7.2.0: `extension.js` stays at 174,946 bytes and differs only in
+  `KIT_VERSION`, which now reads `7.3.0`. The regex worker and both webview
+  scripts are byte-for-byte what 0.8.0 shipped.
+
 ## [0.8.0] - 2026-12-01
 
 ### Added

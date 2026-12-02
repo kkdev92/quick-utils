@@ -18,7 +18,7 @@
     "url": "https://github.com/kkdev92/quick-utils/issues"
   },
   "engines": {
-    "vscode": "^1.138.0",
+    "vscode": "^1.146.0",
     "node": ">=24.0.0"
   },
   "categories": [
@@ -579,7 +579,7 @@
   "devDependencies": {
     "@eslint/js": "^10.0.0",
     "@types/node": "^24.13.6",
-    "@types/vscode": "~1.138.0",
+    "@types/vscode": "~1.146.0",
     "@vitest/coverage-v8": "^4.1.12",
     "@vscode/test-electron": "^3.1.0",
     "@vscode/vsce": "^4.1.1",
@@ -591,6 +591,6 @@
     "vitest": "^4.1.10"
   },
   "dependencies": {
-    "@kkdev92/vscode-ext-kit": "^7.2.0"
+    "@kkdev92/vscode-ext-kit": "^7.3.0"
   }
 }
