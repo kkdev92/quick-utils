@@ -19,7 +19,7 @@ import assert from 'node:assert/strict';
 import * as vscode from 'vscode';
 
 import type { QuickUtilsApi } from '../../src/core/api';
-import { COMMANDS } from '../../src/core/constants';
+import { COMMANDS, TIMELINE } from '../../src/core/constants';
 
 const EXTENSION_ID = 'kkdev92.quick-utils';
 
@@ -361,6 +361,31 @@ const cases: readonly Case[] = [
         `no decoded hover came back from the host: ${rendered || '(nothing)'}`
       );
       await closeAll();
+    },
+  },
+
+  {
+    name: 'the operation timeline reached the real Timeline API',
+    run: async () => {
+      // The second managed raw registration. VS Code has no command that reads
+      // a timeline back, so the provider cannot be asked for rows from here.
+      // What the host does enforce is that a source id is held once: being
+      // refused the id is what proves the source is registered in this host,
+      // under the id the manifest's menus and the Timeline view's filter know
+      // it by.
+      const probe: vscode.TimelineProvider = { provideTimeline: () => undefined };
+
+      // CONTROL: an id nobody holds is accepted, so a refusal is about the id.
+      vscode.workspace.registerTimelineProvider('ehProbe.timeline', 'probe', 'file', probe).dispose();
+
+      let second: vscode.Disposable | undefined;
+      try {
+        assert.throws(() => {
+          second = vscode.workspace.registerTimelineProvider(TIMELINE.SOURCE, 'probe', 'file', probe);
+        }, /already exists/u);
+      } finally {
+        second?.dispose();
+      }
     },
   },
 

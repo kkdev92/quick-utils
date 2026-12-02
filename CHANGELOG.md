@@ -15,8 +15,21 @@ API the declared floor does not have.
 
 The floor is inherited: `@kkdev92/vscode-ext-kit` 7.3.0 raised its own
 `engines.vscode` to `^1.146.0`, and every extension built on it declares at least
-the same. Nothing this extension does changed. Installations on an older VS Code
-keep 0.8.x and stop receiving updates.
+the same. This release also uses what the new floor brings: since VS Code 1.145
+an extension can add a source to the Timeline view. Installations on an older
+VS Code keep 0.8.x and stop receiving updates.
+
+### Added
+
+- **A Quick Utils source in the Timeline view.** Every operation run against a
+  file is listed in that file's timeline, in among its saves and commits, with
+  its name, the icon of its kind and, where the result was small enough to
+  keep, a preview of what it produced. A row offers **Apply Again** and **Copy
+  Output**, as buttons and in its context menu, and its hover shows the whole
+  output. The source reads History rather than keeping a log of its own: Clear
+  History empties it, `quickUtils.historySize` caps it, and it can be switched
+  off from the Timeline view's filter. Operations on an untitled document, and
+  operations recorded by earlier versions, are not listed.
 
 ### Changed
 
@@ -26,11 +39,20 @@ keep 0.8.x and stop receiving updates.
   floor and teaches the kit's test mock about timeline providers; nothing it
   puts in an extension changed.
 
-  **The bundle does not grow, and that is accounted for.** Built against both
-  kit versions and compared, every kit module contributes the same bytes as
-  under 7.2.0: `extension.js` stays at 174,946 bytes and differs only in
-  `KIT_VERSION`, which now reads `7.3.0`. The regex worker and both webview
-  scripts are byte-for-byte what 0.8.0 shipped.
+  **The bundle grows by 1,688 bytes (174,946 → 176,634), and the growth is
+  accounted for.** Built against both kit versions and compared, kit 7.3.0
+  itself adds nothing: every kit module contributes the same bytes as under
+  7.2.0, and no kit module is newly used. All of the growth is this
+  extension's own code: the Timeline source (1,291) and its registration
+  (202), the identifiers its menus match on (99), the file's URI in History
+  (52) and the hover text History now shares with it (44). The regex worker
+  and both webview scripts are byte-for-byte what 0.8.0 shipped. `KIT_VERSION`
+  now reads `7.3.0`.
+- History notes which file each operation ran against as a URI, next to the
+  file's name. It stays on the machine, as before: the operation log is not
+  synced.
+- The extension also starts when the Timeline view is shown, which is what puts
+  its source there before any command has run.
 
 ## [0.8.0] - 2026-12-01
 

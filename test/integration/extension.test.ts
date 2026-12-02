@@ -135,6 +135,15 @@ describe('activate', () => {
     expect(views).toEqual(['quickUtils.history', 'quickUtils.tools']);
   });
 
+  it('adds its source to the Timeline view', () => {
+    // Registered past the framework, so nothing but the packaged bundle calling
+    // the API shows that the registration survived bundling.
+    const sources = vscodeMock.workspace.registerTimelineProvider.mock.calls.map((call) =>
+      call.slice(0, 3)
+    );
+    expect(sources).toEqual([['quickUtils.operations', 'Quick Utils', '*']]);
+  });
+
   it('creates the status bar item and the JSON language status item', () => {
     expect(vscodeMock.window.createStatusBarItem.mock.calls.length).toBeGreaterThan(0);
     expect(vscodeMock.languages.createLanguageStatusItem.mock.calls.length).toBeGreaterThan(0);

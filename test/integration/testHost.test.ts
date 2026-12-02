@@ -20,12 +20,12 @@
  */
 
 import * as vscode from 'vscode';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createTestHost, type TestHost } from '@kkdev92/vscode-ext-kit/testing';
 import { describePlan, PreflightError, ServiceLifetime, UiKind } from '@kkdev92/vscode-ext-kit';
 
-import { COMMANDS, VIEWS } from '../../src/core/constants';
+import { COMMANDS, EXTENSION_NAME, TIMELINE, VIEWS } from '../../src/core/constants';
 import { HistoryStorage } from '../../src/core/storage';
 import { plan } from '../../src/extension';
 
@@ -254,5 +254,153 @@ describe('the application, run on fakes', () => {
 
     expect(host.logs.at('info').map((entry) => entry.message)).not.toContain('History cleared');
     await host.stop();
+  });
+});
+
+/**
+ * The Timeline view's source, through the plan the extension ships.
+ *
+ * `test/unit/timeline.test.ts` runs the provider over a log it fills by hand.
+ * Here nothing is filled by hand: a command runs against a document that has a
+ * location, and the provider the plan registered is asked for that document's
+ * timeline. That is the path from "the user ran something" to "the file's
+ * timeline shows it", and the rows are then handed to the row's own commands
+ * the way VS Code hands them over.
+ */
+describe("a file's timeline, run on fakes", () => {
+  // The fake editor takes `scheme:path` and reports the URI in its usual form.
+  const OPEN_NOTES = 'file:/work/notes.md';
+  const NOTES = 'file:///work/notes.md';
+  const register = vi.mocked(vscode.workspace.registerTimelineProvider);
+  const wholeLine = [{ start: { line: 0, character: 0 }, end: { line: 0, character: 11 } }];
+
+  let host: TestHost;
+
+  beforeEach(async () => {
+    register.mockClear();
+    host = createHost();
+    await host.start();
+  });
+
+  afterEach(async () => {
+    await host.stop();
+  });
+
+  /** The provider the running application registered. */
+  function source(): vscode.TimelineProvider {
+    const provider = register.mock.calls.at(-1)?.[3];
+    if (provider === undefined) {
+      throw new Error('no timeline provider was registered');
+    }
+    return provider;
+  }
+
+  /** The rows VS Code would get for `uri`. */
+  function rowsFor(uri: string): readonly vscode.TimelineItem[] {
+    const timeline = source().provideTimeline(
+      { toString: () => uri } as unknown as vscode.Uri,
+      { triggerKind: vscode.TimelineTriggerKind.Invoke },
+      { isCancellationRequested: false } as unknown as vscode.CancellationToken
+    ) as vscode.Timeline;
+    return timeline.items;
+  }
+
+  /** Runs an editor command against the active document and waits for its handler. */
+  async function run(command: string): Promise<void> {
+    const started = await host.commands.executeTextEditor(command, host.editors.active!);
+    await started.settled;
+  }
+
+  it('declares the source as a managed registration, next to the hover', () => {
+    expect(describePlan(plan).rawRegistrations.map((registration) => registration.id).sort()).toEqual([
+      'quickUtils.decodeHover',
+      'quickUtils.operationTimeline',
+    ]);
+  });
+
+  it('adds one source for every scheme when it starts', () => {
+    expect(register.mock.calls.map((call) => call.slice(0, 3))).toEqual([
+      [TIMELINE.SOURCE, EXTENSION_NAME, '*'],
+    ]);
+  });
+
+  it('removes the source when it stops', async () => {
+    const registration = register.mock.results[0]?.value as vscode.Disposable;
+    expect(registration.dispose).not.toHaveBeenCalled();
+
+    await host.stop();
+
+    expect(registration.dispose).toHaveBeenCalledTimes(1);
+    expect(host.leaks()).toEqual({ registrations: 0, resources: 0, commands: [] });
+  });
+
+  it('shows an operation in the timeline of the file it ran against', async () => {
+    host.editors._open({ text: 'hello world', uri: OPEN_NOTES, selections: wholeLine });
+
+    await run(COMMANDS.UPPER_CASE);
+
+    expect(host.editors._text()).toBe('HELLO WORLD');
+    const rows = rowsFor(NOTES);
+    expect(rows.map((row) => row.contextValue)).toEqual([`${TIMELINE.ITEM}${TIMELINE.REAPPLY}`]);
+    // The name the transform registry gives it, which is what History shows.
+    expect(rows[0]?.label).toBe('UPPER CASE');
+    expect(rowsFor('file:///work/other.md')).toEqual([]);
+  });
+
+  it('keeps an operation on a document without a location out of every timeline', async () => {
+    // An untitled document: the operation still runs and is still recorded,
+    // but there is no file for a timeline to be about.
+    host.editors._open({ text: 'hello world', uri: 'untitled:Untitled-1', selections: wholeLine });
+
+    await run(COMMANDS.UPPER_CASE);
+
+    expect(host.editors._text()).toBe('HELLO WORLD');
+    expect(host.storage.global.get(HistoryStorage.key)).toMatchObject({
+      value: { entries: [{ id: 'case.upper' }] },
+    });
+    expect(rowsFor('untitled://Untitled-1')).toEqual([]);
+    expect(rowsFor('untitled:Untitled-1')).toEqual([]);
+  });
+
+  it('applies an operation again from its row', async () => {
+    host.editors._open({ text: 'hello world', uri: OPEN_NOTES, selections: wholeLine });
+    await run(COMMANDS.UPPER_CASE);
+    await run(COMMANDS.LOWER_CASE);
+    expect(host.editors._text()).toBe('hello world');
+    const upper = rowsFor(NOTES).at(-1);
+
+    // VS Code passes the row, then the file and the source id.
+    await host.commands.execute(COMMANDS.HISTORY_REAPPLY, upper, { toString: () => NOTES }, TIMELINE.SOURCE);
+
+    expect(host.editors._text()).toBe('HELLO WORLD');
+    expect(rowsFor(NOTES)).toHaveLength(3);
+  });
+
+  it("copies an operation's output from its row", async () => {
+    const copy = vi.mocked(vscode.env.clipboard.writeText);
+    copy.mockClear();
+    host.editors._open({ text: '', uri: OPEN_NOTES });
+    await run(COMMANDS.GENERATE_UUID);
+    const [row] = rowsFor(NOTES);
+    const generated = host.editors._text();
+
+    expect(row?.contextValue).toBe(`${TIMELINE.ITEM}${TIMELINE.OUTPUT}`);
+    expect(row?.description).toBe(generated);
+
+    await host.commands.execute(COMMANDS.HISTORY_COPY, row, { toString: () => NOTES }, TIMELINE.SOURCE);
+
+    expect(generated).toMatch(/^[0-9a-f-]{36}$/u);
+    expect(copy).toHaveBeenCalledWith(generated);
+  });
+
+  it('empties every timeline when History is cleared', async () => {
+    host.editors._open({ text: 'hello world', uri: OPEN_NOTES, selections: wholeLine });
+    await run(COMMANDS.UPPER_CASE);
+    expect(rowsFor(NOTES)).toHaveLength(1);
+
+    host.notifications._respondWith(0);
+    await host.commands.execute(COMMANDS.HISTORY_CLEAR);
+
+    expect(rowsFor(NOTES)).toEqual([]);
   });
 });

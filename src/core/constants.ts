@@ -104,6 +104,25 @@ export const VIEWS = {
   SCRATCHPAD: 'quickUtils.scratchpad',
 } as const;
 
+/** The Timeline view's source for recorded operations. */
+export const TIMELINE = {
+  /**
+   * Provider id. It names the source in the Timeline view's filter, and a
+   * source the user hid there is remembered by it, so it must not change.
+   */
+  SOURCE: 'quickUtils.operations',
+  /**
+   * The `timelineItem` context value of every row. {@link TIMELINE.REAPPLY}
+   * and {@link TIMELINE.OUTPUT} are appended for what a row can do, and the
+   * `timeline/item/context` menus in `package.json` match on them.
+   */
+  ITEM: 'quickUtilsOperation',
+  /** Appended when the operation can be applied again. */
+  REAPPLY: ':reapply',
+  /** Appended when the operation's output was recorded. */
+  OUTPUT: ':output',
+} as const;
+
 /** Webview panel type, and the activation event that restores it. */
 export const REGEX_TESTER_VIEW_TYPE = 'quickUtils.regexTester';
 

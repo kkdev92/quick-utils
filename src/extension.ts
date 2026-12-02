@@ -100,6 +100,7 @@ import {
   type ReplaceContext,
 } from './features/replaceMatches';
 import { resolveScratchpad } from './features/scratchpad';
+import { registerOperationTimeline } from './features/timeline';
 import { createToolsDragAndDrop, ToolsTreeProvider } from './features/tools';
 import {
   applyTransformById,
@@ -322,9 +323,10 @@ const quickUtils = defineModule('quickUtils', { uses, compatibility: ModuleCompa
     },
   });
 
-  // The one place this extension reaches past the framework, declared so it is
-  // visible in the plan and released with the module. See `hover.ts` for why a
-  // hover provider is the case that earns it.
+  // The two places this extension reaches past the framework, declared so they
+  // are visible in the plan and released with the module. See `hover.ts` for
+  // why a hover provider is the case that earns it; a timeline provider is the
+  // same case.
   module.raw.register({
     id: 'quickUtils.decodeHover',
     // No `inject`: the module's ambient set already carries `l10n` and
@@ -332,6 +334,22 @@ const quickUtils = defineModule('quickUtils', { uses, compatibility: ModuleCompa
     // a shadowing rule.
     bind: ({ registrations }, { l10n, logger }): undefined => {
       registrations.own(registerDecodeHover(l10n, logger.withFields({ feature: 'hover' })));
+      return undefined;
+    },
+  });
+
+  // A second reading of the History log: the operations recorded against a
+  // file, in that file's timeline. See `timeline.ts`.
+  module.raw.register({
+    id: 'quickUtils.operationTimeline',
+    inject: { history: History, registry: Registry },
+    bind: ({ registrations }, { history, registry, l10n }): undefined => {
+      registrations.own(
+        registerOperationTimeline(history, {
+          labelFor: (entry) => describeHistoryEntry(l10n, registry, entry),
+          canReapply: (id) => registry.has(id),
+        })
+      );
       return undefined;
     },
   });
