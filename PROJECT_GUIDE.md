@@ -34,7 +34,7 @@ The following development and verification requirements apply when preparing pro
 ### Prerequisites
 
 - Node.js ≥ 24 (matches `engines.node` and what CI runs)
-- VS Code ≥ 1.138 (the floor `@kkdev92/vscode-ext-kit` requires)
+- VS Code ≥ 1.146 (the floor `@kkdev92/vscode-ext-kit` requires)
 - Nothing else — no Java, no Docker, no service credentials
 
 ### Development Setup
