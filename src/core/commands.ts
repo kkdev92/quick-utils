@@ -11,7 +11,7 @@
 import { defineCommandContract, type CommandContract } from '@kkdev92/vscode-ext-kit';
 
 import { COMMANDS } from './constants';
-import type { HistoryItem } from '../features/history';
+import type { HistoryEntry } from './types';
 
 /** Takes no arguments and returns nothing — most of them. */
 function simple(id: string): CommandContract<readonly [], void> {
@@ -76,13 +76,25 @@ export const ReloadPresets = simple(COMMANDS.RELOAD_PRESETS);
 export const WatchFiles = simple(COMMANDS.WATCH_FILES);
 
 /**
- * The two invoked from a tree item's context menu.
+ * A row that stands for a recorded operation.
  *
- * VS Code passes the item itself, so these are the only commands whose argument
- * tuple is not empty.
+ * A History row and a Timeline row both carry their entry in `data`, which is
+ * all the two commands below read, so one handler serves both views.
  */
-export const HistoryCopy: CommandContract<readonly [item: HistoryItem], void> =
-  defineCommandContract<readonly [item: HistoryItem], void>({ id: COMMANDS.HISTORY_COPY });
+export interface RecordedOperation {
+  readonly data?: HistoryEntry;
+}
 
-export const HistoryReapply: CommandContract<readonly [item: HistoryItem], void> =
-  defineCommandContract<readonly [item: HistoryItem], void>({ id: COMMANDS.HISTORY_REAPPLY });
+/**
+ * The two invoked from a row's own menu, in the History view and in a file's
+ * timeline.
+ *
+ * VS Code passes the row itself, so these are the only commands whose argument
+ * tuple is not empty. The Timeline view passes more after it, which are not
+ * read.
+ */
+export const HistoryCopy: CommandContract<readonly [item: RecordedOperation], void> =
+  defineCommandContract<readonly [item: RecordedOperation], void>({ id: COMMANDS.HISTORY_COPY });
+
+export const HistoryReapply: CommandContract<readonly [item: RecordedOperation], void> =
+  defineCommandContract<readonly [item: RecordedOperation], void>({ id: COMMANDS.HISTORY_REAPPLY });

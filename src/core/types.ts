@@ -41,7 +41,7 @@ export type TransformOperation =
   | { kind: 'lines'; operation: LineOperation }
   | { kind: 'json'; operation: 'format' | 'minify' | 'sortKeys' };
 
-/** One recorded operation, as shown in the History view. */
+/** One recorded operation, as shown in the History view and in a file's timeline. */
 export interface HistoryEntry {
   /** Transform, generator or digest id. */
   id: string;
@@ -51,6 +51,11 @@ export interface HistoryEntry {
   timestamp: number;
   /** Basename of the file it ran against, when there was one. */
   file?: string;
+  /**
+   * The document it ran against, as a URI string, when it had a location.
+   * Never shown: it is what a file's timeline is matched by.
+   */
+  uri?: string;
   /**
    * The produced value, when it is small enough to be worth keeping —
    * generated UUIDs and digests are, whole reformatted documents are not.
@@ -69,6 +74,7 @@ const historyEntrySchema = s.object({
   kind: s.enum('transform', 'generate', 'hash', 'json'),
   timestamp: s.number({ min: 0 }),
   file: s.optional(s.string()),
+  uri: s.optional(s.string()),
   output: s.optional(s.string()),
 });
 

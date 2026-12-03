@@ -210,14 +210,22 @@ async function applyTransform(
   });
 }
 
-/** Records which file an operation ran against, when it ran against one. */
-export function fileField(editor: ActiveEditor): { file?: string } {
+/**
+ * Records which file an operation ran against, when it ran against one.
+ *
+ * The basename is what History shows. The URI is what the file's timeline is
+ * matched by, so it is recorded whole, scheme included.
+ */
+export function fileField(editor: ActiveEditor): { file?: string; uri?: string } {
   const location = editor.location();
   if (location === undefined) {
     return {};
   }
   const basename = location.fsPath.split(/[\\/]/).pop();
-  return basename === undefined || basename.length === 0 ? {} : { file: basename };
+  return {
+    ...(basename === undefined || basename.length === 0 ? {} : { file: basename }),
+    uri: location.uri.toString(),
+  };
 }
 
 /**

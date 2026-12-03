@@ -43,7 +43,8 @@
   "main": "./dist/extension.js",
   "l10n": "./l10n",
   "activationEvents": [
-    "onWebviewPanel:quickUtils.regexTester"
+    "onWebviewPanel:quickUtils.regexTester",
+    "onView:timeline"
   ],
   "capabilities": {
     "untrustedWorkspaces": {
@@ -409,6 +410,28 @@
           "command": "quickUtils.history.copy",
           "when": "view == quickUtils.history && viewItem == historyEntryWithOutput",
           "group": "inline@2"
+        }
+      ],
+      "timeline/item/context": [
+        {
+          "command": "quickUtils.history.reapply",
+          "when": "timelineItem =~ /^quickUtilsOperation.*:reapply/ && !listMultiSelection",
+          "group": "inline@1"
+        },
+        {
+          "command": "quickUtils.history.copy",
+          "when": "timelineItem =~ /^quickUtilsOperation.*:output/ && !listMultiSelection",
+          "group": "inline@2"
+        },
+        {
+          "command": "quickUtils.history.reapply",
+          "when": "timelineItem =~ /^quickUtilsOperation.*:reapply/ && !listMultiSelection",
+          "group": "quickUtils@1"
+        },
+        {
+          "command": "quickUtils.history.copy",
+          "when": "timelineItem =~ /^quickUtilsOperation.*:output/ && !listMultiSelection",
+          "group": "quickUtils@2"
         }
       ],
       "commandPalette": [

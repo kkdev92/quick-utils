@@ -44,6 +44,7 @@ Before reporting a problem or working on this project, read the [project guide](
 - **Multi-Cursor Aware**: Every transform applies to all selections at once, as a single undo. A multi-cursor "insert UUID" gives each cursor a different UUID
 - **Pipelines**: Tick several transforms and run them in order — trim, dedupe, sort — as one undo step
 - **Scratchpad**: A sidebar panel for converting text you are *not* editing, without pasting it into a file first
+- **In the File's Timeline**: What you ran against a file appears in that file's Timeline view, next to its saves and commits, with buttons to apply the operation again or copy what it produced
 - **Nothing Half-Done**: A transform that rejects its input — decoding prose as Base64, reformatting broken JSON — says so with the document untouched, never partway through
 - **Digests and HMAC**: SHA-256/384/512, SHA-1 and MD5, plus HMAC against a secret held in the OS keychain rather than in your settings — read as text, hex or Base64, because a 64-character hex secret is a 32-byte key
 - **Regex Tester That Cannot Hang**: Patterns run in a worker thread with a time budget, so a catastrophically backtracking pattern is abandoned instead of freezing the editor. Send it a selection from the editor's context menu
@@ -199,6 +200,18 @@ records what you ran, with the produced value where it is small enough to be
 worth keeping — hover for it, or use the row's buttons to copy it or apply the
 same operation again.
 
+The same record is kept per file. In the Explorer's **Timeline** view, the
+active file gains a **Quick Utils** source: one row for each operation run
+against that file, in among its saves and commits. A row carries the same two
+buttons as a History row, also offered in its context menu, and its hover
+shows the produced value. Like any other source, it can be switched off from
+the Timeline view's filter.
+
+The timeline reads History rather than keeping a log of its own, so **Clear
+History** empties it and `quickUtils.historySize` caps it. Operations on an
+untitled document have no file to be listed under, and operations recorded
+before the source was added did not note their file, so neither appears.
+
 ---
 
 ## Extension API
@@ -243,6 +256,9 @@ and Base64 decoding also throw for malformed input.
   all selections to their text before the pipeline ran.
 - **No file-level batch operations.** Everything acts on the active editor;
   there is no "run this across the workspace"
+- **A file's timeline follows its location.** Operations are listed under the
+  path the file had when they ran, so renaming or moving a file leaves its
+  earlier rows behind
 
 ---
 
@@ -301,7 +317,8 @@ error message.
   — never to `settings.json` or global state, and never to Settings Sync. The
   state report lists secret *names* only
 - **History stays on the machine**: The operation log is not synced, because it
-  can contain fragments of whatever you were editing
+  can contain fragments of whatever you were editing, and it notes which file
+  each operation ran against
 - **Passwords are not recorded**: A generated password is inserted and nothing
   else
 - **The webview cannot reach the workspace**: The Regex Tester's page script has

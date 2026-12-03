@@ -242,12 +242,38 @@ export function describeHistoryEntry(
   return entry.id;
 }
 
-const KIND_ICONS: Record<HistoryEntry['kind'], string> = {
+/** Codicon for each kind of operation, in the History view and in a file's timeline. */
+export const KIND_ICONS: Record<HistoryEntry['kind'], string> = {
   transform: 'symbol-text',
   generate: 'sparkle',
   hash: 'key',
   json: 'json',
 };
+
+/**
+ * What hovering a recorded operation shows: its name, the file when
+ * `fileLabel` asks for it, and the output when one was kept.
+ *
+ * A file's timeline leaves `fileLabel` out, since every row there is about the
+ * same file.
+ */
+export function entryTooltip(
+  label: string,
+  entry: HistoryEntry,
+  fileLabel?: string
+): vscode.MarkdownString {
+  const tooltip = new vscode.MarkdownString();
+  tooltip.appendMarkdown(`**${label}**\n\n`);
+  if (fileLabel !== undefined && entry.file !== undefined) {
+    tooltip.appendMarkdown(`${fileLabel}: \`${entry.file}\`\n\n`);
+  }
+  if (entry.output !== undefined) {
+    // appendCodeblock escapes for us; appendMarkdown would let a stored
+    // backtick break out of the block.
+    tooltip.appendCodeblock(entry.output, 'text');
+  }
+  return tooltip;
+}
 
 /**
  * Renders {@link HistoryStore} as a flat tree.
@@ -309,24 +335,15 @@ export class HistoryTreeProvider extends BaseTreeDataProvider<HistoryItem> {
   }
 
   private toItem(entry: HistoryEntry, index: number): HistoryItem {
-    const tooltip = new vscode.MarkdownString();
-    tooltip.appendMarkdown(`**${this.labelFor(entry)}**\n\n`);
-    if (entry.file !== undefined) {
-      tooltip.appendMarkdown(`${this.l10n.t('File')}: \`${entry.file}\`\n\n`);
-    }
-    if (entry.output !== undefined) {
-      // appendCodeblock escapes for us; appendMarkdown would let a stored
-      // backtick break out of the block.
-      tooltip.appendCodeblock(entry.output, 'text');
-    }
+    const label = this.labelFor(entry);
 
     return {
       // Timestamps collide when several operations land in the same
       // millisecond, and tree item ids must be unique across the whole tree.
       id: `history:${String(entry.timestamp)}:${String(index)}`,
-      label: this.labelFor(entry),
+      label,
       description: relativeTime(this.l10n, entry.timestamp),
-      tooltip,
+      tooltip: entryTooltip(label, entry, this.l10n.t('File')),
       icon: KIND_ICONS[entry.kind],
       // Drives the `when` clauses on the row's context-menu items.
       contextValue: entry.output === undefined ? 'historyEntry' : 'historyEntryWithOutput',
