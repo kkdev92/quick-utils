@@ -601,7 +601,7 @@
   },
   "devDependencies": {
     "@eslint/js": "^10.0.0",
-    "@types/node": "^24.13.6",
+    "@types/node": "^24.19.4",
     "@types/vscode": "~1.146.0",
     "@vitest/coverage-v8": "^4.1.12",
     "@vscode/test-electron": "^3.1.0",
