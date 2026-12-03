@@ -35,24 +35,40 @@ VS Code keep 0.8.x and stop receiving updates.
 
 - **Breaking:** `engines.vscode` raised from `^1.138.0` to `^1.146.0`, with
   `@types/vscode` at `~1.146.0` to match.
-- `@kkdev92/vscode-ext-kit` `^7.2.0` → `^7.3.0`. That release raises the VS Code
-  floor and teaches the kit's test mock about timeline providers; nothing it
-  puts in an extension changed.
+- `@kkdev92/vscode-ext-kit` `^7.2.0` → `^7.4.0`. 7.3.0 raises the VS Code floor
+  and teaches the kit's test mock about timeline providers; nothing it puts in
+  an extension changed. 7.4.0 fixes behaviour this extension inherits (see
+  Fixed below) and shares more code between the kit's own parts.
 
-  **The bundle grows by 1,688 bytes (174,946 → 176,634), and the growth is
-  accounted for.** Built against both kit versions and compared, kit 7.3.0
-  itself adds nothing: every kit module contributes the same bytes as under
-  7.2.0, and no kit module is newly used. All of the growth is this
-  extension's own code: the Timeline source (1,291) and its registration
-  (202), the identifiers its menus match on (99), the file's URI in History
-  (52) and the hover text History now shares with it (44). The regex worker
-  and both webview scripts are byte-for-byte what 0.8.0 shipped. `KIT_VERSION`
-  now reads `7.3.0`.
+  **The bundle grows by 1,024 bytes (174,946 → 175,970), and the growth is
+  accounted for.** Built against each kit version and compared, this
+  extension's own code adds 1,688 bytes: the Timeline source (1,291) and its
+  registration (202), the identifiers its menus match on (99), the file's URI
+  in History (52) and the hover text History now shares with it (44). The kit
+  takes 664 back. Under 7.3.0 every kit module contributes the same bytes as
+  under 7.2.0. Under 7.4.0 the bundle includes five kit modules it did not
+  (1,968 bytes), and 27 others change by −2,632 in sum, most of it where the
+  kit's services, commands and quick input now share one implementation. The
+  two webview scripts grow by 302 and 298 bytes, all of it the kit's webview
+  client and protocol. The regex worker is byte-for-byte what 0.8.0 shipped.
+  `KIT_VERSION` now reads `7.4.0`.
 - History notes which file each operation ran against as a URI, next to the
   file's name. It stays on the machine, as before: the operation log is not
   synced.
 - The extension also starts when the Timeline view is shown, which is what puts
   its source there before any command has run.
+
+### Fixed
+
+- **Insert Password opens with its character classes ticked.** The second step
+  offers five options and declares four of them on: lowercase, uppercase,
+  digits and symbols, with "Exclude look-alike characters" off. Every row
+  opened unticked, so the classes had to be ticked by hand on each run. They
+  now open as declared, and Enter accepts them. The fix is in
+  `@kkdev92/vscode-ext-kit` 7.4.0.
+- **Transform Selection stays open when Enter is pressed while the filter
+  matches nothing.** The picker used to close as if it had been cancelled.
+  The fix, also in 7.4.0, applies to every picker that takes one item.
 
 ## [0.8.0] - 2026-12-01
 
