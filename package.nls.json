@@ -1,5 +1,5 @@
 {
-  "extension.description": "Offline text and data utilities: change case, encode, hash, reformat JSON, generate values, and test regular expressions without a hung editor. No network, no telemetry.",
+  "extension.description": "Save and preview text transform recipes, encode, hash, format JSON, generate values and test regular expressions offline. No network, no telemetry.",
   "command.transform.title": "Transform Selection…",
   "command.transformAgain.title": "Apply Last Transform Again",
   "command.transformClipboard.title": "Transform Clipboard…",
@@ -59,6 +59,7 @@
   "config.regexTimeoutMs.description": "How long a pattern may run in the regex worker before it is abandoned. Raise this only if a slow pattern is genuinely expected to finish.",
   "config.showStatusBar.description": "Show selection statistics in the status bar while text is selected.",
   "command.transformPipeline.title": "Run Transform Pipeline…",
+  "command.transformRecipes.title": "Transform Recipes…",
   "command.extractMatches.title": "Extract Matches from Selection…",
   "command.hmacDefault.title": "HMAC with Default Key",
   "command.setDefaultSecret.title": "Set Default Signing Key…",

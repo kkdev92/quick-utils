@@ -7,6 +7,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Transform Recipes** saves a sequence of transforms in the current
+  workspace. Reorder, repeat or disable steps, then preview the first
+  selection after each step. One Undo restores all selections. Saved
+  recipes contain only names, transform IDs and enabled flags. A recipe
+  stops before editing if the input or any step's result exceeds
+  4,194,304 UTF-16 code units across the selections.
+
+### Changed
+
+- Updated `@kkdev92/vscode-ext-kit` from 7.4.0 to 7.6.0. The production
+  extension bundle grows from 175,970 to 190,762 bytes. Building the previous
+  source with the new dependency accounts for 7,805 bytes. The extension
+  changes add another 6,987 bytes. The worker and both webview scripts are
+  byte-for-byte unchanged.
+
+### Fixed
+
+- Selection transforms, pipelines, pattern replacement and extraction
+  now stop if the document or target ranges change while waiting for input,
+  a search or confirmation. Transform Clipboard checks for a newer copy
+  before writing the result.
+- Invoking a history action without its row now shows a message instead
+  of throwing an exception.
+
 ## [0.9.0] - 2026-12-03
 
 **Breaking: VS Code 1.146 or later is now required**, up from 1.138, in step with

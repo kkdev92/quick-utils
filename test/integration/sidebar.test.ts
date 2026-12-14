@@ -147,6 +147,33 @@ describe('sidebar and workspace commands on the extension plan', () => {
     expect(host.editors._text()).toBe('{\n   "key": 1\n}');
   });
 
+  it.each([false, true])('checks the clipboard again before writing (changed %s)', async (changed) => {
+    host.clipboard._set('abc');
+    const pending = host.commands.execute(COMMANDS.TRANSFORM_CLIPBOARD);
+    await vi.waitFor(() => expect(host.quickInput.quickPicks[0]?.visible).toBe(true));
+    const picker = host.quickInput.quickPicks[0]!;
+    if (changed) host.clipboard._set('newer');
+    picker._accept(picker.items.filter((item) => 'value' in item && item.value === 'case.upper'));
+    await pending;
+    expect(host.clipboard.writes).toEqual(changed ? [] : ['ABC']);
+    expect(await host.clipboard.readText()).toBe(changed ? 'newer' : 'ABC');
+  });
+
+  it('does not run a pipeline on a different selection after the picker opens', async () => {
+    const word = (start: number) => ({
+      start: { line: 0, character: start }, end: { line: 0, character: start + 2 },
+    });
+    host.editors._open({ text: 'ab de', selections: [word(0)] });
+    const pending = await host.commands.executeTextEditor(COMMANDS.TRANSFORM_PIPELINE, host.editors.active!);
+    const picker = host.quickInput.quickPicks[0]!;
+    host.editors._select([word(3)]);
+    picker._accept(picker.items.filter((item) => 'value' in item && item.value === 'case.upper'));
+    await pending.settled;
+    expect(host.editors._text()).toBe('ab de');
+    expect(host.editors.undoStops).toEqual([]);
+    expect(host.notifications.shown.at(-1)?.message).toContain('document or selection changed');
+  });
+
   it('computes every pipeline stage for all selections in a single undo step', async () => {
     host.editors._open({
       text: 'ab de',

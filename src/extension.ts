@@ -11,6 +11,7 @@
  */
 
 import {
+  Clipboard,
   FileWatchers,
   ModuleCompatibility,
   describePlan,
@@ -48,6 +49,7 @@ import {
   FavoritesStorage,
   HistoryStorage,
   LastTransformStorage,
+  RecipesStorage,
   LegacyHashAcknowledged,
 } from './core/storage';
 import { createTransformRegistry, type TransformRegistry } from './core/transforms';
@@ -85,6 +87,8 @@ import {
   watchInspectTargets,
 } from './features/inspect';
 import { runPipeline } from './features/pipeline';
+import { RecipeBook } from './core/recipes';
+import { editRecipe } from './features/recipes';
 import { loadPresets } from './features/presetLoader';
 import {
   PRESET_FILE,
@@ -97,7 +101,6 @@ import { disposeRegexTester, initialiseRegexTester, openRegexTester, testSelecti
 import {
   extractMatches,
   replaceByPattern,
-  type ReplaceContext,
 } from './features/replaceMatches';
 import { resolveScratchpad } from './features/scratchpad';
 import { registerOperationTimeline } from './features/timeline';
@@ -118,6 +121,7 @@ import type { RegexTesterSchema, ScratchpadSchema } from './webview/protocol';
 const Registry: ServiceToken<TransformRegistry> =
   serviceToken<TransformRegistry>('quickUtils.registry');
 const History: ServiceToken<HistoryStore> = serviceToken<HistoryStore>('quickUtils.history');
+const Recipes = serviceToken<RecipeBook>('quickUtils.recipeBook');
 const Regex: ServiceToken<RegexClient> = serviceToken<RegexClient>('quickUtils.regexClient');
 const Report: ServiceToken<ReportChannel> = serviceToken<ReportChannel>('quickUtils.report');
 const Build: ServiceToken<BuildInfo> = serviceToken<BuildInfo>('quickUtils.build');
@@ -149,6 +153,7 @@ const quickUtils = defineModule('quickUtils', { uses, compatibility: ModuleCompa
   module.storage.add(HistoryStorage);
   module.storage.add(FavoritesStorage);
   module.storage.add(LastTransformStorage);
+  module.storage.add(RecipesStorage);
   module.storage.add(LegacyHashAcknowledged);
   module.secrets.add(DefaultSecret);
 
@@ -169,6 +174,11 @@ const quickUtils = defineModule('quickUtils', { uses, compatibility: ModuleCompa
         jsonIndent: (scope) => resolveJsonIndent(config, editorConfig, scope),
         locale: () => l10n.language,
       }),
+  });
+
+  module.services.singleton(Recipes, {
+    inject: { storage: RecipesStorage.token },
+    create: ({ storage }) => new RecipeBook(storage),
   });
 
   module.services.singleton(History, {
@@ -452,35 +462,10 @@ const quickUtils = defineModule('quickUtils', { uses, compatibility: ModuleCompa
   module.commands.handleTextEditor(Cmd.Transform, onEditor(transforming, pickAndTransform));
   module.commands.handleTextEditor(Cmd.TransformAgain, onEditor(transforming, transformAgain));
   module.commands.handleTextEditor(Cmd.TransformPipeline, onEditor(transforming, runPipeline));
-
-  /** Binds a per-transform command to its registry id. */
-  const transformCommand = (contract: (typeof Cmd)['UpperCase'], id: string): undefined => {
-    module.commands.handleTextEditor(
-      contract,
-      onEditor(transforming, (context: TransformContext, editor) =>
-        applyTransformById(context, editor, id)
-      )
-    );
-    return undefined;
-  };
-
-  transformCommand(Cmd.UpperCase, 'case.upper');
-  transformCommand(Cmd.LowerCase, 'case.lower');
-  transformCommand(Cmd.CamelCase, 'case.camel');
-  transformCommand(Cmd.PascalCase, 'case.pascal');
-  transformCommand(Cmd.SnakeCase, 'case.snake');
-  transformCommand(Cmd.KebabCase, 'case.kebab');
-  transformCommand(Cmd.ConstantCase, 'case.constant');
-  transformCommand(Cmd.TitleCase, 'case.title');
-  transformCommand(Cmd.Base64Encode, 'codec.base64Encode');
-  transformCommand(Cmd.Base64Decode, 'codec.base64Decode');
-  transformCommand(Cmd.UrlEncode, 'codec.urlEncode');
-  transformCommand(Cmd.UrlDecode, 'codec.urlDecode');
-  transformCommand(Cmd.SortLines, 'lines.sortAscending');
-  transformCommand(Cmd.DedupeLines, 'lines.dedupe');
-  transformCommand(Cmd.JsonFormat, 'json.format');
-  transformCommand(Cmd.JsonMinify, 'json.minify');
-  transformCommand(Cmd.JsonSortKeys, 'json.sortKeys');
+  module.commands.handleTextEditor(Cmd.TransformRecipes, {
+    inject: { ...transforming, recipes: Recipes },
+    execute: (operation, editor, _args, services) => editRecipe(services, editor, operation.signal),
+  });
 
   module.commands.handleTextEditor(Cmd.GenerateUuid, onEditor(generating, insertUuidV4));
   module.commands.handleTextEditor(Cmd.GenerateUuidV7, onEditor(generating, insertUuidV7));
@@ -495,23 +480,9 @@ const quickUtils = defineModule('quickUtils', { uses, compatibility: ModuleCompa
   module.commands.handleTextEditor(Cmd.Inspect, onEditor({}, inspectSelection));
   module.commands.handleTextEditor(Cmd.InspectDocument, onEditor(reporting, describeDocument));
 
-  // The one context injection cannot finish on its own: progress belongs to the
-  // operation, not to the container.
-  module.commands.handleTextEditor(Cmd.ReplaceMatches, {
-    inject: testing,
-    execute: (operation, editor, _args, injected: Omit<ReplaceContext, 'progress'>) =>
-      replaceByPattern({ ...injected, progress: operation.progress }, editor),
-  });
-
-  module.commands.handleTextEditor(Cmd.ExtractMatches, {
-    inject: testing,
-    execute: (operation, editor, _args, injected: Omit<ReplaceContext, 'progress'>) =>
-      extractMatches({ ...injected, progress: operation.progress }, editor),
-  });
-
   module.commands.handle(Cmd.TransformClipboard, {
-    inject: transforming,
-    execute: (_operation, _args, context: TransformContext) => transformClipboard(context),
+    inject: { ...transforming, clipboard: Clipboard },
+    execute: (_operation, _args, context) => transformClipboard(context),
   });
 
   module.commands.handle(Cmd.ManageSecrets, {
@@ -567,14 +538,14 @@ const quickUtils = defineModule('quickUtils', { uses, compatibility: ModuleCompa
   });
 
   module.commands.handle(Cmd.HistoryCopy, {
-    inject: { status: StatusBar },
-    execute: async (_operation, [item], { notify, l10n, status }) => {
-      const output = item.data?.output;
-      if (output === undefined) {
+    inject: { status: StatusBar, clipboard: Clipboard },
+    execute: async (_operation, [item], { notify, l10n, status, clipboard }) => {
+      const output = item?.data?.output;
+      if (typeof output !== 'string') {
         await notify.error(l10n.t('That entry has no recorded output.'));
         return;
       }
-      await vscode.env.clipboard.writeText(output);
+      await clipboard.writeText(output);
       status.flash('$(clippy) ' + l10n.t('Copied'), 1500);
     },
   });
@@ -587,8 +558,8 @@ const quickUtils = defineModule('quickUtils', { uses, compatibility: ModuleCompa
         await context.notify.error(context.l10n.t('Open a file first — there is no active editor.'));
         return;
       }
-      const id = item.data?.id;
-      if (id === undefined || !context.registry.has(id)) {
+      const id = item?.data?.id;
+      if (typeof id !== 'string' || !context.registry.has(id)) {
         await context.notify.error(context.l10n.t('That operation cannot be applied again.'));
         return;
       }
@@ -632,9 +603,64 @@ const quickUtils = defineModule('quickUtils', { uses, compatibility: ModuleCompa
   return undefined;
 });
 
+// Keep each family's common services local to the commands that use them.
+const transforms = defineModule('quickUtils.transforms', {
+  compatibility: ModuleCompatibility.WorkspaceNode,
+  uses: {
+    logger: uses.logger, notify: uses.notify, l10n: uses.l10n,
+    registry: Registry, history: History, lastTransform: LastTransformStorage.token,
+    status: StatusBar,
+  },
+}, (module): undefined => {
+  const entries = [
+    [Cmd.UpperCase, 'case.upper'],
+    [Cmd.LowerCase, 'case.lower'],
+    [Cmd.CamelCase, 'case.camel'],
+    [Cmd.PascalCase, 'case.pascal'],
+    [Cmd.SnakeCase, 'case.snake'],
+    [Cmd.KebabCase, 'case.kebab'],
+    [Cmd.ConstantCase, 'case.constant'],
+    [Cmd.TitleCase, 'case.title'],
+    [Cmd.Base64Encode, 'codec.base64Encode'],
+    [Cmd.Base64Decode, 'codec.base64Decode'],
+    [Cmd.UrlEncode, 'codec.urlEncode'],
+    [Cmd.UrlDecode, 'codec.urlDecode'],
+    [Cmd.SortLines, 'lines.sortAscending'],
+    [Cmd.DedupeLines, 'lines.dedupe'],
+    [Cmd.JsonFormat, 'json.format'],
+    [Cmd.JsonMinify, 'json.minify'],
+    [Cmd.JsonSortKeys, 'json.sortKeys'],
+  ] as const;
+  for (const [command, id] of entries) {
+    module.commands.handleTextEditor(command, (_op, editor, _args, services) =>
+      applyTransformById(services, editor, id)
+    );
+  }
+  return undefined;
+});
+
+const matches = defineModule('quickUtils.matches', {
+  compatibility: ModuleCompatibility.WorkspaceNode,
+  uses: {
+    logger: uses.logger, notify: uses.notify, l10n: uses.l10n, config: uses.config,
+    ask: uses.ask, editors: uses.editors, client: Regex, status: StatusBar,
+  },
+}, (module): undefined => {
+  const entries = [
+    [Cmd.ReplaceMatches, replaceByPattern],
+    [Cmd.ExtractMatches, extractMatches],
+  ] as const;
+  for (const [command, run] of entries) {
+    module.commands.handleTextEditor(command, (op, editor, _args, services) =>
+      run({ ...services, progress: op.progress }, editor)
+    );
+  }
+  return undefined;
+});
+
 const app = defineExtension({
   name: EXTENSION_NAME,
-  modules: [quickUtils],
+  modules: [quickUtils, transforms, matches],
   exports: {
     inject: { registry: Registry },
     create: ({ registry }) => createQuickUtilsApi(registry),

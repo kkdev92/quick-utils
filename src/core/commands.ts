@@ -22,6 +22,7 @@ export const Transform = simple(COMMANDS.TRANSFORM);
 export const TransformAgain = simple(COMMANDS.TRANSFORM_AGAIN);
 export const TransformClipboard = simple(COMMANDS.TRANSFORM_CLIPBOARD);
 export const TransformPipeline = simple(COMMANDS.TRANSFORM_PIPELINE);
+export const TransformRecipes = simple(COMMANDS.TRANSFORM_RECIPES);
 export const ReplaceMatches = simple(COMMANDS.REPLACE_MATCHES);
 export const ExtractMatches = simple(COMMANDS.EXTRACT_MATCHES);
 

@@ -51,6 +51,26 @@ describe('the application, run on fakes', () => {
     );
   });
 
+  it.each([COMMANDS.HISTORY_COPY, COMMANDS.HISTORY_REAPPLY])(
+    'handles %s without a history row',
+    async (command) => {
+      await host.start();
+      try {
+        host.editors._open({ text: 'keep' });
+        await host.commands.execute(command);
+        expect(host.editors._text()).toBe('keep');
+        expect(host.clipboard.writes).toEqual([]);
+        expect(host.notifications.shown.at(-1)?.message).toBe(
+          command === COMMANDS.HISTORY_COPY
+            ? 'That entry has no recorded output.'
+            : 'That operation cannot be applied again.'
+        );
+      } finally {
+        await host.stop();
+      }
+    }
+  );
+
   it('registers every declared command when it starts', async () => {
     await host.start();
 
@@ -377,8 +397,6 @@ describe("a file's timeline, run on fakes", () => {
   });
 
   it("copies an operation's output from its row", async () => {
-    const copy = vi.mocked(vscode.env.clipboard.writeText);
-    copy.mockClear();
     host.editors._open({ text: '', uri: OPEN_NOTES });
     await run(COMMANDS.GENERATE_UUID);
     const [row] = rowsFor(NOTES);
@@ -390,7 +408,7 @@ describe("a file's timeline, run on fakes", () => {
     await host.commands.execute(COMMANDS.HISTORY_COPY, row, { toString: () => NOTES }, TIMELINE.SOURCE);
 
     expect(generated).toMatch(/^[0-9a-f-]{36}$/u);
-    expect(copy).toHaveBeenCalledWith(generated);
+    expect(host.clipboard.writes).toEqual([generated]);
   });
 
   it('empties every timeline when History is cleared', async () => {
