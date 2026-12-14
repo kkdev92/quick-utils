@@ -1,5 +1,5 @@
 {
-  "extension.description": "オフラインで動くテキスト/データ変換ツール群。大文字小文字の変換、エンコード、ハッシュ、JSON 整形、値の生成、そしてエディタを固めない正規表現テスター。通信もテレメトリもありません。",
+  "extension.description": "テキストの変換手順をレシピとして保存し、結果を確認して一括適用。エンコード、ハッシュ、JSON 整形、値の生成、正規表現のテストもオフラインで。通信もテレメトリもありません。",
   "command.transform.title": "選択範囲を変換…",
   "command.transformAgain.title": "直前の変換をもう一度適用",
   "command.transformClipboard.title": "クリップボードを変換…",
@@ -59,6 +59,7 @@
   "config.regexTimeoutMs.description": "正規表現ワーカーでパターンを打ち切るまでの時間。時間のかかるパターンが確実に終わると分かっている場合だけ延ばしてください。",
   "config.showStatusBar.description": "テキスト選択中、ステータスバーに選択範囲の統計を表示します。",
   "command.transformPipeline.title": "変換パイプラインを実行…",
+  "command.transformRecipes.title": "変換レシピ…",
   "command.extractMatches.title": "選択範囲から一致を抽出…",
   "command.hmacDefault.title": "既定の鍵で HMAC",
   "command.setDefaultSecret.title": "既定の署名鍵を設定…",

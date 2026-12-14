@@ -59,6 +59,7 @@ try {
       // point is to look at the window, so it stays on.
       ...(demo ? [] : ['--disable-gpu', '--no-sandbox']),
       `--user-data-dir=${join(scratch, 'user-data')}`,
+      `--shared-data-dir=${join(scratch, 'shared-data')}`,
     ],
     extensionTestsEnv: {
       QU_EH_DEMO: demo ? '1' : '0',

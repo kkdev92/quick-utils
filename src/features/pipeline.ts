@@ -18,6 +18,7 @@ import type { TransformDescriptor } from '../core/types';
 import { documentScope } from '../core/config';
 import { buildPickEntries, ensureSelection, fileField } from './transform';
 import type { TransformContext } from './transform';
+import { captureEditTarget, warnTargetChanged } from './editTarget';
 
 /**
  * Asks which transforms to run, then runs them in order.
@@ -31,12 +32,16 @@ export async function runPipeline(
   context: TransformContext,
   editor: ActiveEditor
 ): Promise<void> {
+  const isCurrent = captureEditTarget(editor, 'all');
   const picked = await context.ask.many(buildPickEntries(context.l10n, context.registry), {
     placeHolder: context.l10n.t('Select transforms to run in sequence'),
     prompt: context.l10n.t('Applied top to bottom, in the order shown here.'),
   });
   if (picked === undefined || picked.length === 0) {
     return;
+  }
+  if (!isCurrent()) {
+    return warnTargetChanged(context);
   }
 
   const stages = picked
@@ -48,20 +53,65 @@ export async function runPipeline(
     return;
   }
 
+  await applyPipeline(context, editor, stages);
+}
+
+// A repeated encoding can grow exponentially even within the step limit.
+const MAX_RECIPE_UNITS = 4 * 1024 * 1024;
+
+/** Show control characters and keep previews small even for large selections. */
+function sample(text: string): string {
+  const value = JSON.stringify(text.slice(0, 100));
+  return text.length > 100 ? value + '…' : value;
+}
+
+/** Compute once. A recipe commits exactly the outputs the user reviewed. */
+export async function applyPipeline(
+  context: TransformContext,
+  editor: ActiveEditor,
+  stages: TransformDescriptor[],
+  preview?: { signal: AbortSignal }
+): Promise<void> {
   // The scope is resolved once, from the first stage: a pipeline that silently
   // switched between "the word under the cursor" and "the whole document"
   // between stages would be impossible to predict.
-  const first = stages[0] as TransformDescriptor;
-  if (!ensureSelection(editor, first.kind)) {
+  const first = stages[0];
+  if (!first || !ensureSelection(editor, first.kind)) {
     await context.notify.error(context.l10n.t('Select some text first.'));
     return;
   }
 
   const scope = documentScope(editor);
+  const isCurrent = captureEditTarget(editor, 'all');
   let outputs = editor.selectedTexts();
+  const sizeWarning = async (): Promise<void> => {
+    await context.notify.warn(context.l10n.t(
+      'Recipe size limit exceeded. Select less text or disable a step.'
+    ));
+  };
+  if (preview && outputs.reduce((total, text) => total + text.length, 0) > MAX_RECIPE_UNITS) {
+    await sizeWarning();
+    return;
+  }
+  const samples = preview ? [context.l10n.t('Before: {0}', sample(outputs[0] ?? ''))] : [];
   for (const [index, stage] of stages.entries()) {
     try {
-      outputs = outputs.map((text) => stage.apply(text, scope));
+      const next: string[] = [];
+      let total = 0;
+      for (const text of outputs) {
+        const result = stage.apply(text, scope);
+        total += result.length;
+        if (preview && total > MAX_RECIPE_UNITS) {
+          await sizeWarning();
+          return;
+        }
+        next.push(result);
+      }
+      outputs = next;
+      if (preview) {
+        samples.push(context.l10n.t('{0}. {1}: {2}', String(index + 1),
+          context.l10n.t(stage.label), sample(outputs[0] ?? '')));
+      }
     } catch (error) {
       const detail = error instanceof Error ? error.message : String(error);
       await context.notify.error(
@@ -72,6 +122,29 @@ export async function runPipeline(
     }
   }
 
+  if (preview) {
+    if (preview.signal.aborted) {
+      return;
+    }
+    const answer = await context.notify.info(
+      context.l10n.plural(outputs.length, {
+        one: context.l10n.t('Apply the recipe to one selection?'),
+        other: context.l10n.t('Apply the recipe to {count} selections?'),
+      }),
+      {
+        modal: true,
+        detail: [context.l10n.t('Preview of the first selection, up to 100 characters per step.'),
+          ...samples].join('\n'),
+        actions: [{ title: context.l10n.t('Apply'), value: 'apply' as const }],
+      }
+    );
+    if (answer !== 'apply' || preview.signal.aborted) {
+      return;
+    }
+  }
+  if (!isCurrent()) {
+    return warnTargetChanged(context);
+  }
   const { result: applied, duration } = await withTiming(
     'pipeline',
     () => editor.transformSelections((original, index) => outputs[index] ?? original),

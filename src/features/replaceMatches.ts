@@ -23,9 +23,12 @@ import { CONFIG, MATCH_CONTEXT_CHARS, REGEX_MATCH_LIMIT } from '../core/constant
 import { translatable } from '../core/i18n';
 import { RegexError, compileRegex, expandReplacement, type RegexMatch } from '../lib/regex';
 import { RegexTimeoutError, type RegexClient } from '../regex/client';
+import { captureEditTarget, warnTargetChanged } from './editTarget';
 
 /** Collaborators the replace command needs. */
-export interface ReplaceContext extends ProgressServices {
+export interface ReplaceContext extends Pick<ProgressServices,
+  'logger' | 'config' | 'notify' | 'ask' | 'editors' | 'l10n' | 'progress'
+> {
   client: RegexClient;
   /** Short-lived confirmations, in the corner. */
   status: StatusBarService;
@@ -44,6 +47,7 @@ export async function replaceByPattern(
   context: ReplaceContext,
   editor: ActiveEditor
 ): Promise<void> {
+  const isCurrent = captureEditTarget(editor, 'all');
   let answers;
   try {
     answers = await context.ask.wizard()
@@ -99,6 +103,9 @@ export async function replaceByPattern(
   if (!answers.ok) {
     return;
   }
+  if (!isCurrent()) {
+    return warnTargetChanged(context);
+  }
 
   const { pattern, flags, replacement } = answers.value;
   const text = editor.text();
@@ -122,6 +129,9 @@ export async function replaceByPattern(
     return;
   }
 
+  if (!isCurrent()) {
+    return warnTargetChanged(context);
+  }
   const matches = scopes.length === 0 ? scan.matches : withinScopes(editor, scan.matches, scopes);
 
   if (matches.length === 0) {
@@ -140,6 +150,9 @@ export async function replaceByPattern(
   });
   if (proceed !== 'replace') {
     return;
+  }
+  if (!isCurrent()) {
+    return warnTargetChanged(context);
   }
 
   // Every match's start and end resolved in one pass, rather than two
@@ -338,6 +351,7 @@ export async function extractMatches(
   context: ReplaceContext,
   editor: ActiveEditor
 ): Promise<void> {
+  const isCurrent = captureEditTarget(editor, 'primary');
   const subject = editor.selectedText();
   if (subject === '') {
     await context.notify.error(context.l10n.t('Select the text to extract from.'));
@@ -362,6 +376,9 @@ export async function extractMatches(
   if (pattern === undefined) {
     return;
   }
+  if (!isCurrent()) {
+    return warnTargetChanged(context);
+  }
 
   const timeoutMs = context.config.read().get(CONFIG.REGEX_TIMEOUT);
 
@@ -376,6 +393,9 @@ export async function extractMatches(
     return;
   }
 
+  if (!isCurrent()) {
+    return warnTargetChanged(context);
+  }
   if (scan.matches.length === 0) {
     await context.notify.info(context.l10n.t('No matches.'));
     return;

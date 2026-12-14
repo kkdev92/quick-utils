@@ -11,6 +11,7 @@
 import { defineSecret, defineStorage, s } from '@kkdev92/vscode-ext-kit';
 
 import { STORAGE } from './constants';
+import { MAX_RECIPE_NAME, type Recipe } from './recipes';
 import { favoritesSchema, historySchema, HISTORY_VERSION } from './types';
 import type { Favorites, HistoryData } from './types';
 import { migrateFromV1 } from '../features/history';
@@ -27,6 +28,17 @@ export const HistoryStorage = defineStorage<HistoryData>({
   // whatever the user was editing. Syncing it would move that data off the
   // machine it was produced on for no real benefit.
   syncable: false,
+});
+
+/** Workspace recipes contain only the name, transform IDs and enabled flags. */
+export const RecipesStorage = defineStorage<Recipe[]>({
+  key: STORAGE.RECIPES,
+  scope: 'workspace',
+  defaultValue: [],
+  schema: s.array(s.object({
+    name: s.string({ minLength: 1, maxLength: MAX_RECIPE_NAME }),
+    steps: s.array(s.object({ id: s.string({ minLength: 1 }), enabled: s.boolean() })),
+  })),
 });
 
 /** Favourite tools, per workspace. */

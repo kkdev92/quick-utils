@@ -43,6 +43,7 @@ Before reporting a problem or working on this project, read the [project guide](
 - **29 Transforms, One Prompt**: `Ctrl+Alt+T` opens a grouped list — case styles, encoders, line operations, JSON. `Ctrl+Alt+Shift+T` repeats the last one
 - **Multi-Cursor Aware**: Every transform applies to all selections at once, as a single undo. A multi-cursor "insert UUID" gives each cursor a different UUID
 - **Pipelines**: Tick several transforms and run them in order — trim, dedupe, sort — as one undo step
+- **Transform Recipes**: Arrange and preview a sequence of transforms, save it in your workspace and reuse it on another selection.
 - **Scratchpad**: A sidebar panel for converting text you are *not* editing, without pasting it into a file first
 - **In the File's Timeline**: What you ran against a file appears in that file's Timeline view, next to its saves and commits, with buttons to apply the operation again or copy what it produced
 - **Nothing Half-Done**: A transform that rejects its input — decoding prose as Base64, reformatting broken JSON — says so with the document untouched, never partway through
@@ -136,6 +137,29 @@ so they can be bound to keys. **Quick Utils: Transform Clipboard…** applies an
 transform to the clipboard instead of the document, and **Run Transform
 Pipeline…** runs several in sequence — ticked in one prompt, applied top to
 bottom, undone in one step.
+
+### Transform Recipes
+
+Select some text and run **Quick Utils: Transform Recipes…**. Choose
+**New recipe…**, then **Add step…** for each transform. For example, add
+Base64 Encode and then URL Encode to produce a URL-safe parameter. Pick a
+numbered step to move it, duplicate it, disable it or remove it.
+
+**Save recipe…** stores a name and up to 24 ordered transform IDs with
+their enabled flags in this workspace. The recipe stores no input or
+output text. To use it, reopen the command, choose the name and select
+**Preview and apply…**. The preview shows the first selection after each
+enabled step, up to 100 characters per step. Applying runs the same steps
+on all non-empty selections in a single edit. One Undo restores them all.
+If a transform fails, the command leaves all selections untouched.
+To limit growth from repeated encodings, recipes stop if the input or
+the result of any step exceeds 4,194,304 UTF-16 code units across all selections.
+As with pipelines, **Apply Last Transform Again** repeats only the last enabled step.
+
+The transform picker, pipelines and pattern commands check for document
+or selection changes before editing. Transform Clipboard reads the text
+again before writing. If the target has changed, run the command again
+with the new input.
 
 ### Generators
 

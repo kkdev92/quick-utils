@@ -87,6 +87,7 @@ const EXTRA_CATEGORIES: readonly ToolCategory[] = [
       { command: COMMANDS.REPLACE_MATCHES, label: translatable('Replace by Pattern'), icon: 'replace-all' },
       { command: COMMANDS.INSPECT, label: translatable('Inspect Selection'), icon: 'symbol-ruler' },
       { command: COMMANDS.TRANSFORM_CLIPBOARD, label: translatable('Transform Clipboard'), icon: 'clippy' },
+      { command: COMMANDS.TRANSFORM_RECIPES, label: translatable('Transform Recipes'), icon: 'list-ordered' },
     ],
   },
 ];

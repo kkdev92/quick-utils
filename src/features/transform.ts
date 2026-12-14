@@ -8,12 +8,13 @@
  * rest not.
  */
 
-import * as vscode from 'vscode';
+import type * as vscode from 'vscode';
 import {
   toPickItem,
   toPickSeparator,
   withTiming,
   type ActiveEditor,
+  type ClipboardService,
   type LocalizationService,
   type PickItem,
   type StatusBarService,
@@ -27,9 +28,10 @@ import type { Services } from '../core/services';
 import type { TransformRegistry } from '../core/transforms';
 import type { TransformDescriptor, TransformKind } from '../core/types';
 import type { HistoryStore } from './history';
+import { captureEditTarget, warnTargetChanged } from './editTarget';
 
-/** Collaborators the transform commands need. */
-export interface TransformContext extends Services {
+/** A direct transform needs no picker, clipboard, or active editor lookup. */
+interface DirectTransformContext extends Pick<Services, 'logger' | 'notify' | 'l10n'> {
   registry: TransformRegistry;
   history: HistoryStore;
   /** Last applied transform id, backing "Apply Again". */
@@ -37,6 +39,8 @@ export interface TransformContext extends Services {
   /** Short-lived confirmations, in the corner. */
   status: StatusBarService;
 }
+
+export type TransformContext = DirectTransformContext & Services;
 
 /** Group headings in the transform picker, in display order. */
 const GROUP_LABELS: Record<TransformKind, string> = {
@@ -77,6 +81,7 @@ export async function pickAndTransform(
   context: TransformContext,
   editor: ActiveEditor
 ): Promise<void> {
+  const isCurrent = captureEditTarget(editor, 'all');
   const picked = await context.ask.one(buildPickEntries(context.l10n, context.registry), {
     placeHolder: context.l10n.t('Select a transform'),
   });
@@ -84,12 +89,15 @@ export async function pickAndTransform(
     return;
   }
 
+  if (!isCurrent()) {
+    return warnTargetChanged(context);
+  }
   await applyTransformById(context, editor, picked.value);
 }
 
 /** Applies a transform named by id — the path every per-transform command takes. */
 export async function applyTransformById(
-  context: TransformContext,
+  context: DirectTransformContext,
   editor: ActiveEditor,
   id: string
 ): Promise<void> {
@@ -157,7 +165,7 @@ export function ensureSelection(editor: ActiveEditor, kind: TransformKind): bool
 
 /** Applies `transform` to every selection and records the result. */
 async function applyTransform(
-  context: TransformContext,
+  context: DirectTransformContext,
   editor: ActiveEditor,
   transform: TransformDescriptor
 ): Promise<void> {
@@ -229,17 +237,16 @@ export function fileField(editor: ActiveEditor): { file?: string; uri?: string }
 }
 
 /**
- * Transforms the clipboard in place.
- *
  * The read is retried because clipboard access is genuinely flaky: the
  * clipboard is a shared, lockable OS resource, and another process holding it
  * makes the read fail rather than wait. Three quick attempts turn that into a
  * non-event.
  */
-export async function transformClipboard(context: TransformContext): Promise<void> {
-  let text: string;
+async function readClipboard(
+  context: TransformContext & { clipboard: ClipboardService }
+): Promise<string | undefined> {
   try {
-    text = await retry(async () => vscode.env.clipboard.readText(), {
+    return await retry(async () => context.clipboard.readText(), {
       maxAttempts: 3,
       delay: 50,
       backoff: 'linear',
@@ -256,7 +263,16 @@ export async function transformClipboard(context: TransformContext): Promise<voi
     }
     throw error;
   }
+}
 
+/** Transform the input only if another copy has not replaced it while the picker was open. */
+export async function transformClipboard(
+  context: TransformContext & { clipboard: ClipboardService }
+): Promise<void> {
+  const text = await readClipboard(context);
+  if (text === undefined) {
+    return;
+  }
   if (text.length === 0) {
     await context.notify.error(context.l10n.t('The clipboard is empty.'));
     return;
@@ -283,7 +299,15 @@ export async function transformClipboard(context: TransformContext): Promise<voi
     return;
   }
 
-  await vscode.env.clipboard.writeText(output);
+  const current = await readClipboard(context);
+  if (current === undefined) {
+    return;
+  }
+  if (current !== text) {
+    await context.notify.warn(context.l10n.t('The clipboard changed. Run the command again.'));
+    return;
+  }
+  await context.clipboard.writeText(output);
   context.status.flash(
     `$(clippy) ${context.l10n.t('Clipboard transformed')} · ${context.l10n.t(transform.label)}`,
     2500

@@ -24,6 +24,7 @@ export const COMMANDS = {
   TRANSFORM_AGAIN: 'quickUtils.transformAgain',
   TRANSFORM_CLIPBOARD: 'quickUtils.transformClipboard',
   TRANSFORM_PIPELINE: 'quickUtils.transformPipeline',
+  TRANSFORM_RECIPES: 'quickUtils.transformRecipes',
   REPLACE_MATCHES: 'quickUtils.replaceMatches',
   EXTRACT_MATCHES: 'quickUtils.extractMatches',
 
@@ -128,6 +129,7 @@ export const REGEX_TESTER_VIEW_TYPE = 'quickUtils.regexTester';
 
 /** Storage keys. Prefixed so {@link listStorageKeys} can find them all. */
 export const STORAGE = {
+  RECIPES: 'quickUtils.recipes',
   HISTORY: 'quickUtils.history',
   FAVORITES: 'quickUtils.favorites',
   LAST_TRANSFORM: 'quickUtils.lastTransform',

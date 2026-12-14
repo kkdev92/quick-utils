@@ -76,6 +76,11 @@
         "category": "Quick Utils"
       },
       {
+        "command": "quickUtils.transformRecipes",
+        "title": "%command.transformRecipes.title%",
+        "category": "Quick Utils"
+      },
+      {
         "command": "quickUtils.replaceMatches",
         "title": "%command.replaceMatches.title%",
         "category": "Quick Utils"
@@ -367,6 +372,10 @@
           "group": "1_transform@3"
         },
         {
+          "command": "quickUtils.transformRecipes",
+          "group": "1_transform@4"
+        },
+        {
           "command": "quickUtils.replaceMatches",
           "group": "2_pattern@1"
         },
@@ -614,6 +623,6 @@
     "vitest": "^4.1.10"
   },
   "dependencies": {
-    "@kkdev92/vscode-ext-kit": "^7.4.0"
+    "@kkdev92/vscode-ext-kit": "^7.6.0"
   }
 }
