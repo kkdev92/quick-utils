@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-14
+
+**Save a sequence of transforms and preview each step.** Run
+**Quick Utils: Transform Recipes…** on a selection to build a recipe
+or reuse one in the current workspace. One Undo reverses the whole edit.
+
 ### Added
 
 - **Transform Recipes** saves a sequence of transforms in the current
@@ -515,7 +521,8 @@ First release.
 - Tools and History views in the activity bar.
 - Localised UI (English, Japanese).
 
-[Unreleased]: https://github.com/kkdev92/quick-utils/compare/v0.9.0...HEAD
+[Unreleased]: https://github.com/kkdev92/quick-utils/compare/v0.10.0...HEAD
+[0.10.0]: https://github.com/kkdev92/quick-utils/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/kkdev92/quick-utils/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/kkdev92/quick-utils/compare/v0.7.1...v0.8.0
 [0.7.1]: https://github.com/kkdev92/quick-utils/compare/v0.7.0...v0.7.1
