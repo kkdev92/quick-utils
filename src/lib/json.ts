@@ -15,9 +15,30 @@ export class JsonParseError extends Error {
   }
 }
 
-function parse(input: string): unknown {
+// The extension host supports source text access. The ES2022 declarations
+// lack the reviver's third argument and rawJSON.
+type Reviver = (key: string, value: unknown, context: { source?: string }) => unknown;
+const sourceJson = JSON as JSON & {
+  parse(text: string, revive: Reviver): unknown;
+  rawJSON(text: string): unknown;
+};
+
+function parse(input: string, sortKeys = false): unknown {
   try {
-    return JSON.parse(input);
+    const revive: Reviver = (_key, value, context) => {
+      // The Number may already be rounded. Only emit tokens the parser
+      // identified as numbers, including at the root and inside arrays.
+      if (typeof value === 'number' && context.source !== undefined) {
+        return sourceJson.rawJSON(context.source);
+      }
+      if (sortKeys && typeof value === 'object' && value !== null && !Array.isArray(value)) {
+        // The reviver visits children first. Supply the key order directly
+        // to stringify, since rebuilding an object puts index keys first.
+        return new Proxy(value, { ownKeys: (target) => Object.keys(target).sort() });
+      }
+      return value;
+    };
+    return sourceJson.parse(input, revive);
   } catch (error) {
     throw new JsonParseError(error instanceof Error ? error.message : String(error));
   }
@@ -44,33 +65,14 @@ export function minifyJson(input: string): string {
 }
 
 /**
- * Recursively sorts object keys, leaving array order alone — array position
- * is data, object key order is not.
- *
- * Sorting uses the default lexicographic comparison on UTF-16 code units
- * rather than `localeCompare`, so the output does not depend on the editor's
- * display language: the same file sorts identically for every contributor.
- */
-function sortValue(value: unknown): unknown {
-  if (Array.isArray(value)) {
-    return value.map(sortValue);
-  }
-  if (typeof value === 'object' && value !== null) {
-    const entries = Object.entries(value).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
-    return Object.fromEntries(entries.map(([key, nested]) => [key, sortValue(nested)]));
-  }
-  return value;
-}
-
-/**
- * Sorts every object's keys, recursively, and re-indents.
+ * Sorts every object's keys by UTF-16 code unit, preserving array order, and re-indents.
  *
  * @param input - JSON text
  * @param indent - Spaces per level, or `'\t'` for tab indentation
  * @throws {JsonParseError} If `input` is not valid JSON.
  */
 export function sortJsonKeys(input: string, indent: number | '\t' = 2): string {
-  return JSON.stringify(sortValue(parse(input)), null, indent);
+  return JSON.stringify(parse(input, true), null, indent);
 }
 
 /** Values of the `quickUtils.jsonIndent` setting. */
