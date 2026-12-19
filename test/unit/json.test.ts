@@ -8,6 +8,25 @@ import {
   sortJsonKeys,
 } from '../../src/lib/json';
 
+describe('JSON numbers', () => {
+  const numbers = '[9007199254740993,-9007199254740993,0.1234567890123456789,1e400,1e-400,-0]';
+
+  it('keeps the original digits when formatting a large ID', () => {
+    expect(formatJson('{"id":9007199254740993}')).toBe('{\n  "id": 9007199254740993\n}');
+  });
+
+  it('minifies without rounding, dropping a sign or turning a number into null', () => {
+    expect(minifyJson(`  ${numbers}  `)).toBe(numbers);
+    expect(minifyJson('1.2300e+40')).toBe('1.2300e+40');
+  });
+
+  it('keeps numbers with their keys and leaves numeric strings alone when sorting', () => {
+    expect(sortJsonKeys(`{"z":"9007199254740993","a":${numbers}}`, 0)).toBe(
+      `{"a":${numbers},"z":"9007199254740993"}`
+    );
+  });
+});
+
 describe('formatJson', () => {
   it('indents with two spaces by default', () => {
     expect(formatJson('{"a":1}')).toBe('{\n  "a": 1\n}');
@@ -57,6 +76,10 @@ describe('sortJsonKeys', () => {
   it('sorts by code unit, not locale, so every contributor gets the same output', () => {
     // A locale-aware collation would order these differently.
     expect(sortJsonKeys('{"b":1,"B":2,"a":3,"A":4}', 0)).toBe('{"A":4,"B":2,"a":3,"b":1}');
+  });
+
+  it('sorts numeric keys as text without reordering array elements', () => {
+    expect(sortJsonKeys('[{"2":1,"10":2},3]', 0)).toBe('[{"10":2,"2":1},3]');
   });
 
   it('rejects invalid input', () => {

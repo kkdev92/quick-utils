@@ -244,12 +244,13 @@ const cases: readonly Case[] = [
     demo: 'Format JSON, with the indent the settings ask for',
     run: async () => {
       await say('opening a minified JSON document');
-      const editor = await openWithSelection('{"b":2,"a":1}', 'json');
+      const input = '{"b":2,"a":1,"id":9007199254740993}';
+      const editor = await openWithSelection(input, 'json');
       await say(`running ${COMMANDS.JSON_FORMAT}`);
       await vscode.commands.executeCommand(COMMANDS.JSON_FORMAT);
-      const formatted = await changedFrom(editor.document, '{"b":2,"a":1}');
+      const formatted = await changedFrom(editor.document, input);
       assert.ok(formatted.includes('\n'), `expected indented JSON, got ${JSON.stringify(formatted)}`);
-      assert.deepEqual(JSON.parse(formatted), { b: 2, a: 1 });
+      assert.equal(formatted.replace(/\s/g, ''), input);
       await beat(1800);
       await closeAll();
     },
