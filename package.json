@@ -619,7 +619,7 @@
     "eslint": "^10.17.0",
     "rimraf": "^6.1.5",
     "typescript": "~6.0.3",
-    "typescript-eslint": "^8.75.0",
+    "typescript-eslint": "^8.76.0",
     "vitest": "^4.1.10"
   },
   "dependencies": {
