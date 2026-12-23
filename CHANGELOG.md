@@ -10,9 +10,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - Updated `@kkdev92/vscode-ext-kit` from 7.6.0 to 7.7.0. The production
-  extension bundle grows from 190,746 to 194,986 bytes. Building the previous
+  extension bundle grows from 190,746 to 195,081 bytes. Building the previous
   source with the new dependency accounts for 4,344 bytes, and the extension
-  changes take 104 bytes off. The webview scripts grow by 242 bytes (Regex
+  changes take 9 bytes off. The webview scripts grow by 242 bytes (Regex
   Tester) and 240 bytes (Scratchpad). The worker is byte-for-byte unchanged.
 
 ### Fixed
@@ -25,6 +25,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A command that ends by showing a message no longer waits until the message is
   closed. A keyboard shortcut that runs several commands with `runCommands`
   now continues past **Transform Clipboard** or **Reload Workspace Snippets**.
+- Text from a file no longer becomes a link in a message. VS Code draws
+  `[label](command:…)` as a link that runs the command. A duplicate snippet name
+  in `.quick-utils.json`, a short text that is not JSON, or a file name could
+  put one into a message of **Reload Workspace Snippets**, a transform or a
+  pipeline, into the JSON status, or into the progress of the Regex Tester.
 
 ## [0.10.0] - 2026-12-14
 

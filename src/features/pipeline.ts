@@ -10,6 +10,7 @@
  */
 
 import {
+  plainText,
   withTiming,
   type ActiveEditor,
 } from '@kkdev92/vscode-ext-kit';
@@ -116,7 +117,9 @@ export async function applyPipeline(
     } catch (error) {
       const detail = error instanceof Error ? error.message : String(error);
       context.notify.error(
-        context.l10n.t('Stage {0} ({1}) failed: {2}', String(index + 1), context.l10n.t(stage.label), detail),
+        plainText(
+          context.l10n.t('Stage {0} ({1}) failed: {2}', String(index + 1), context.l10n.t(stage.label), detail)
+        ),
         { wait: false }
       );
       context.logger.debug('pipeline stage rejected its input', { id: stage.id, stage: index });

@@ -16,6 +16,7 @@ import {
   defineLanguageStatusItem,
   defineStatusBarItem,
   getOrCreateCached,
+  plainText,
   type ActiveEditor,
   type LocalizationService,
   type ManagedLanguageStatusItem,
@@ -194,7 +195,8 @@ function updateJsonStatus(context: InspectContext, editor: ActiveEditor | undefi
   } catch (error) {
     context.jsonStatus.update(context.l10n.t('$(error) Invalid JSON'), {
       severity: 'error',
-      detail: error instanceof Error ? error.message : String(error),
+      // The parser repeats part of the document, which must not become a link.
+      detail: plainText(error instanceof Error ? error.message : String(error)),
     });
   }
 }

@@ -10,6 +10,7 @@
 
 import type * as vscode from 'vscode';
 import {
+  plainText,
   toPickItem,
   toPickSeparator,
   withTiming,
@@ -182,9 +183,13 @@ async function applyTransform(
     outputs = inputs.map((input) => transform.apply(input, scope));
   } catch (error) {
     // The lib layer's messages are written for this moment ("Input decodes to
-    // bytes that are not valid UTF-8 text"), so they are shown verbatim.
+    // bytes that are not valid UTF-8 text"), so they are shown verbatim. The
+    // JSON parser's repeats part of the input, which must not become a link.
     const detail = error instanceof Error ? error.message : String(error);
-    context.notify.error(context.l10n.t('{0} failed: {1}', context.l10n.t(transform.label), detail), { wait: false });
+    context.notify.error(
+      plainText(context.l10n.t('{0} failed: {1}', context.l10n.t(transform.label), detail)),
+      { wait: false }
+    );
     context.logger.debug('transform rejected its input', { id: transform.id, detail });
     return;
   }
@@ -298,7 +303,10 @@ export async function transformClipboard(
     output = transform.apply(text);
   } catch (error) {
     const detail = error instanceof Error ? error.message : String(error);
-    context.notify.error(context.l10n.t('{0} failed: {1}', context.l10n.t(transform.label), detail), { wait: false });
+    context.notify.error(
+      plainText(context.l10n.t('{0} failed: {1}', context.l10n.t(transform.label), detail)),
+      { wait: false }
+    );
     return;
   }
 

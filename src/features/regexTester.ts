@@ -12,6 +12,7 @@ import * as vscode from 'vscode';
 import {
   generateCSP,
   generateNonce,
+  plainText,
   s,
   validateSchema,
   type ActiveEditor,
@@ -414,7 +415,8 @@ async function readSubject(context: TesterServices, uri: vscode.Uri): Promise<Su
     operation.progress.run(
       { title: context.l10n.t('Loading subject text…'), cancellable: true },
       async (progress, signal) => {
-        progress.report({ message: uri.path.split('/').pop() ?? '' });
+        // A file name can hold what VS Code draws as a link.
+        progress.report({ message: plainText(uri.path.split('/').pop() ?? '') });
 
         const bytes = await vscode.workspace.fs.readFile(uri);
         if (signal.aborted) {
@@ -465,7 +467,7 @@ async function readGlob(
             return undefined;
           }
           progress.report({
-            message: context.workspace.relativePath(uri),
+            message: plainText(context.workspace.relativePath(uri)),
             increment: 100 / found.length,
           });
           try {
