@@ -28,9 +28,7 @@ import {
   serviceToken,
   type ActiveEditor,
   type ApplicationPlan,
-  type ManagedWebview,
   type OperationContext,
-  type ManagedWebviewPanel,
   type ServiceToken,
   Commands,
 } from '@kkdev92/vscode-ext-kit';
@@ -114,7 +112,6 @@ import {
 } from './features/transform';
 import { watchFiles, type WatchContext } from './features/watch';
 import { RegexClient, defaultWorkerPath } from './regex/client';
-import type { RegexTesterSchema, ScratchpadSchema } from './webview/protocol';
 
 // ---- Tokens for what this extension provides itself -----------------------
 
@@ -145,7 +142,7 @@ function extensionVersion(): string {
   return (packaged?.packageJSON as { version?: string } | undefined)?.version ?? 'unknown';
 }
 
-const quickUtils = defineModule('quickUtils', { uses, compatibility: ModuleCompatibility.WorkspaceNode }, (module): undefined => {
+const quickUtils = defineModule('quickUtils', { uses, compatibility: ModuleCompatibility.WorkspaceNode }, (module) => {
   // ---- What is persisted, and what is configurable -----------------------
 
   module.settings.add(Settings);
@@ -257,7 +254,7 @@ const quickUtils = defineModule('quickUtils', { uses, compatibility: ModuleCompa
   module.webviews.addView({
     id: VIEWS.SCRATCHPAD,
     inject: { registry: Registry },
-    resolve: (view: ManagedWebview<ScratchpadSchema>, { registry, logger, l10n, editors }) => {
+    resolve: (view, { registry, logger, l10n, editors }) => {
       resolveScratchpad({ logger, registry, l10n, editors }, view);
     },
     options: { enableScripts: true },
@@ -273,11 +270,7 @@ const quickUtils = defineModule('quickUtils', { uses, compatibility: ModuleCompa
       commands: Commands,
       workspace: Workspace,
     },
-    restore: async (
-      panel: ManagedWebviewPanel<RegexTesterSchema>,
-      _state: unknown,
-      injected: TesterServices
-    ) => {
+    restore: async (panel, _state, injected) => {
       // The webview restores its own pattern and subject from setState/getState,
       // so nothing has to be replayed from here.
       await initialiseRegexTester(injected, panel);
@@ -324,12 +317,11 @@ const quickUtils = defineModule('quickUtils', { uses, compatibility: ModuleCompa
       // `untrustedWorkspaces.supported`, so it was already enabled and its
       // enablement does not change. It restarts only if some other installed
       // extension happens to flip. This event is the guaranteed signal.
-      const granted = vscode.workspace.onDidGrantWorkspaceTrust(() => {
-        void reload();
-      });
-      context.signal.addEventListener('abort', () => {
-        granted.dispose();
-      });
+      context.resources.own(
+        vscode.workspace.onDidGrantWorkspaceTrust(() => {
+          void reload();
+        })
+      );
     },
   });
 
@@ -342,9 +334,8 @@ const quickUtils = defineModule('quickUtils', { uses, compatibility: ModuleCompa
     // No `inject`: the module's ambient set already carries `l10n` and
     // `logger`, and naming either again is a definition-time error rather than
     // a shadowing rule.
-    bind: ({ registrations }, { l10n, logger }): undefined => {
+    bind: ({ registrations }, { l10n, logger }) => {
       registrations.own(registerDecodeHover(l10n, logger.withFields({ feature: 'hover' })));
-      return undefined;
     },
   });
 
@@ -353,14 +344,13 @@ const quickUtils = defineModule('quickUtils', { uses, compatibility: ModuleCompa
   module.raw.register({
     id: 'quickUtils.operationTimeline',
     inject: { history: History, registry: Registry },
-    bind: ({ registrations }, { history, registry, l10n }): undefined => {
+    bind: ({ registrations }, { history, registry, l10n }) => {
       registrations.own(
         registerOperationTimeline(history, {
           labelFor: (entry) => describeHistoryEntry(l10n, registry, entry),
           canReapply: (id) => registry.has(id),
         })
       );
-      return undefined;
     },
   });
 
@@ -371,10 +361,7 @@ const quickUtils = defineModule('quickUtils', { uses, compatibility: ModuleCompa
       jsonStatus: JsonStatus.token,
     },
     start: (context, injected) => {
-      const watcher = watchInspectTargets(injected);
-      context.signal.addEventListener('abort', () => {
-        watcher.dispose();
-      });
+      context.resources.own(watchInspectTargets(injected));
     },
   });
 
@@ -388,21 +375,20 @@ const quickUtils = defineModule('quickUtils', { uses, compatibility: ModuleCompa
     id: 'quickUtils.favoritesCheckbox',
     inject: { tools: Tools, log: AppLog },
     start: (context, { tools, log }) => {
-      const subscription = tools.onDidChangeCheckboxState((changes) => {
-        void (async (): Promise<void> => {
-          for (const change of changes) {
-            const commandId = change.item.data?.command;
-            if (commandId !== undefined) {
-              await tools.setFavorite(commandId, change.checked);
+      context.resources.own(
+        tools.onDidChangeCheckboxState((changes) => {
+          void (async (): Promise<void> => {
+            for (const change of changes) {
+              const commandId = change.item.data?.command;
+              if (commandId !== undefined) {
+                await tools.setFavorite(commandId, change.checked);
+              }
             }
-          }
-        })().catch((error: unknown) => {
-          log.error('Could not update favorites', error);
-        });
-      });
-      context.signal.addEventListener('abort', () => {
-        subscription.dispose();
-      });
+          })().catch((error: unknown) => {
+            log.error('Could not update favorites', error);
+          });
+        })
+      );
     },
   });
 
@@ -541,8 +527,8 @@ const quickUtils = defineModule('quickUtils', { uses, compatibility: ModuleCompa
     inject: { status: StatusBar, clipboard: Clipboard },
     execute: async (_operation, [item], { notify, l10n, status, clipboard }) => {
       const output = item?.data?.output;
-      if (typeof output !== 'string') {
-        await notify.error(l10n.t('That entry has no recorded output.'));
+      if (output === undefined) {
+        notify.error(l10n.t('That entry has no recorded output.'), { wait: false });
         return;
       }
       await clipboard.writeText(output);
@@ -555,12 +541,12 @@ const quickUtils = defineModule('quickUtils', { uses, compatibility: ModuleCompa
     execute: async (_operation, [item], context: TransformContext) => {
       const editor = context.editors.active;
       if (editor === undefined) {
-        await context.notify.error(context.l10n.t('Open a file first — there is no active editor.'));
+        context.notify.error(context.l10n.t('Open a file first — there is no active editor.'), { wait: false });
         return;
       }
       const id = item?.data?.id;
-      if (typeof id !== 'string' || !context.registry.has(id)) {
-        await context.notify.error(context.l10n.t('That operation cannot be applied again.'));
+      if (id === undefined || !context.registry.has(id)) {
+        context.notify.error(context.l10n.t('That operation cannot be applied again.'), { wait: false });
         return;
       }
       await applyTransformById(context, editor, id);
@@ -599,8 +585,6 @@ const quickUtils = defineModule('quickUtils', { uses, compatibility: ModuleCompa
     inject: { watchers: FileWatchers, status: StatusBar },
     execute: (operation, _args, injected: WatchContext) => watchFiles(injected, operation),
   });
-
-  return undefined;
 });
 
 // Keep each family's common services local to the commands that use them.
@@ -611,7 +595,7 @@ const transforms = defineModule('quickUtils.transforms', {
     registry: Registry, history: History, lastTransform: LastTransformStorage.token,
     status: StatusBar,
   },
-}, (module): undefined => {
+}, (module) => {
   const entries = [
     [Cmd.UpperCase, 'case.upper'],
     [Cmd.LowerCase, 'case.lower'],
@@ -636,7 +620,6 @@ const transforms = defineModule('quickUtils.transforms', {
       applyTransformById(services, editor, id)
     );
   }
-  return undefined;
 });
 
 const matches = defineModule('quickUtils.matches', {
@@ -645,7 +628,7 @@ const matches = defineModule('quickUtils.matches', {
     logger: uses.logger, notify: uses.notify, l10n: uses.l10n, config: uses.config,
     ask: uses.ask, editors: uses.editors, client: Regex, status: StatusBar,
   },
-}, (module): undefined => {
+}, (module) => {
   const entries = [
     [Cmd.ReplaceMatches, replaceByPattern],
     [Cmd.ExtractMatches, extractMatches],
@@ -655,7 +638,6 @@ const matches = defineModule('quickUtils.matches', {
       run({ ...services, progress: op.progress }, editor)
     );
   }
-  return undefined;
 });
 
 const app = defineExtension({

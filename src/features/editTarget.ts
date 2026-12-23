@@ -36,6 +36,6 @@ export function captureEditTarget(
   };
 }
 
-export async function warnTargetChanged({ notify, l10n }: Pick<Services, 'notify' | 'l10n'>): Promise<void> {
-  await notify.warn(l10n.t('The document or selection changed. Run the command again.'));
+export function warnTargetChanged({ notify, l10n }: Pick<Services, 'notify' | 'l10n'>): void {
+  notify.warn(l10n.t('The document or selection changed. Run the command again.'), { wait: false });
 }

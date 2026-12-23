@@ -1,3 +1,4 @@
+import type { PickItem } from '@kkdev92/vscode-ext-kit';
 import { createTestHost, type TestHost } from '@kkdev92/vscode-ext-kit/testing';
 import {
   LOAD_MORE_ID,
@@ -182,19 +183,12 @@ describe('sidebar and workspace commands on the extension plan', () => {
         end: { line: 0, character: character + 2 },
       })),
     });
-    const pending = await host.commands.executeTextEditor(
-      COMMANDS.TRANSFORM_PIPELINE,
-      host.editors.active!
+    host.quickInput._respondWith((row: PickItem<string>) =>
+      ['codec.base64Encode', 'codec.urlEncode'].includes(row.value)
     );
-    const picker = host.quickInput.quickPicks[0]!;
-    picker._accept(
-      picker.items.filter(
-        (item) =>
-          'value' in item &&
-          (item.value === 'codec.base64Encode' || item.value === 'codec.urlEncode')
-      )
-    );
-    await pending.settled;
+    await (
+      await host.commands.executeTextEditor(COMMANDS.TRANSFORM_PIPELINE, host.editors.active!)
+    ).settled;
     expect(host.editors._text()).toBe('YWI%3D ZGU%3D');
     expect(host.editors.undoStops).toEqual(['both']);
   });

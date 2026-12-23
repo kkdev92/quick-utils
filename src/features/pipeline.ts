@@ -77,20 +77,21 @@ export async function applyPipeline(
   // between stages would be impossible to predict.
   const first = stages[0];
   if (!first || !ensureSelection(editor, first.kind)) {
-    await context.notify.error(context.l10n.t('Select some text first.'));
+    context.notify.error(context.l10n.t('Select some text first.'), { wait: false });
     return;
   }
 
   const scope = documentScope(editor);
   const isCurrent = captureEditTarget(editor, 'all');
   let outputs = editor.selectedTexts();
-  const sizeWarning = async (): Promise<void> => {
-    await context.notify.warn(context.l10n.t(
-      'Recipe size limit exceeded. Select less text or disable a step.'
-    ));
+  const sizeWarning = (): void => {
+    context.notify.warn(
+      context.l10n.t('Recipe size limit exceeded. Select less text or disable a step.'),
+      { wait: false }
+    );
   };
   if (preview && outputs.reduce((total, text) => total + text.length, 0) > MAX_RECIPE_UNITS) {
-    await sizeWarning();
+    sizeWarning();
     return;
   }
   const samples = preview ? [context.l10n.t('Before: {0}', sample(outputs[0] ?? ''))] : [];
@@ -102,7 +103,7 @@ export async function applyPipeline(
         const result = stage.apply(text, scope);
         total += result.length;
         if (preview && total > MAX_RECIPE_UNITS) {
-          await sizeWarning();
+          sizeWarning();
           return;
         }
         next.push(result);
@@ -114,8 +115,9 @@ export async function applyPipeline(
       }
     } catch (error) {
       const detail = error instanceof Error ? error.message : String(error);
-      await context.notify.error(
-        context.l10n.t('Stage {0} ({1}) failed: {2}', String(index + 1), context.l10n.t(stage.label), detail)
+      context.notify.error(
+        context.l10n.t('Stage {0} ({1}) failed: {2}', String(index + 1), context.l10n.t(stage.label), detail),
+        { wait: false }
       );
       context.logger.debug('pipeline stage rejected its input', { id: stage.id, stage: index });
       return;
@@ -152,7 +154,7 @@ export async function applyPipeline(
   );
 
   if (!applied) {
-    await context.notify.error(context.l10n.t('The editor rejected the edit. The file may be read-only.'));
+    context.notify.error(context.l10n.t('The editor rejected the edit. The file may be read-only.'), { wait: false });
     return;
   }
 

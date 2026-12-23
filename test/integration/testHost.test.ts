@@ -71,6 +71,22 @@ describe('the application, run on fakes', () => {
     }
   );
 
+  it.each([
+    COMMANDS.HISTORY_COPY,
+    COMMANDS.HISTORY_REAPPLY,
+    COMMANDS.TRANSFORM_CLIPBOARD,
+    COMMANDS.RELOAD_PRESETS,
+  ])('ends %s while its message is still open', async (command) => {
+    // VS Code answers a notification when it is closed. Nobody closes this one.
+    await host.start();
+    const show = vi.spyOn(host.notifications, 'show').mockReturnValue(new Promise(() => {}));
+
+    await host.commands.execute(command);
+
+    expect(show).toHaveBeenCalledOnce();
+    await host.stop();
+  });
+
   it('registers every declared command when it starts', async () => {
     await host.start();
 

@@ -8,10 +8,9 @@
  * command with no handler is a preflight failure rather than a silent gap.
  */
 
-import { defineCommandContract, type CommandContract } from '@kkdev92/vscode-ext-kit';
+import { defineCommandContract, s, type CommandContract } from '@kkdev92/vscode-ext-kit';
 
 import { COMMANDS } from './constants';
-import type { HistoryEntry } from './types';
 
 /** Takes no arguments and returns nothing — most of them. */
 function simple(id: string): CommandContract<readonly [], void> {
@@ -82,9 +81,9 @@ export const WatchFiles = simple(COMMANDS.WATCH_FILES);
  * A History row and a Timeline row both carry their entry in `data`, which is
  * all the two commands below read, so one handler serves both views.
  */
-export interface RecordedOperation {
-  readonly data?: HistoryEntry;
-}
+const recordedOperation = s.object({
+  data: s.optional(s.object({ id: s.string(), output: s.optional(s.string()) })),
+});
 
 /**
  * The two invoked from a row's own menu, in the History view and in a file's
@@ -94,8 +93,6 @@ export interface RecordedOperation {
  * tuple is not empty. The Timeline view passes more after it, which are not
  * read.
  */
-export const HistoryCopy: CommandContract<readonly [item: RecordedOperation], void> =
-  defineCommandContract<readonly [item: RecordedOperation], void>({ id: COMMANDS.HISTORY_COPY });
-
-export const HistoryReapply: CommandContract<readonly [item: RecordedOperation], void> =
-  defineCommandContract<readonly [item: RecordedOperation], void>({ id: COMMANDS.HISTORY_REAPPLY });
+const onRow = { args: s.tuple([s.optional(recordedOperation)]) };
+export const HistoryCopy = defineCommandContract({ id: COMMANDS.HISTORY_COPY }, onRow);
+export const HistoryReapply = defineCommandContract({ id: COMMANDS.HISTORY_REAPPLY }, onRow);

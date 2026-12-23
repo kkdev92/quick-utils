@@ -20,7 +20,6 @@ import {
 
 import { COMMANDS, TOOLS_DRAG_MIME } from '../core/constants';
 import { translatable } from '../core/i18n';
-import { MutationQueue } from '../core/mutationQueue';
 import { type Favorites } from '../core/types';
 import type { TransformRegistry } from '../core/transforms';
 
@@ -110,7 +109,6 @@ const TRANSFORM_GROUPS = [
 export class ToolsTreeProvider extends SimpleTreeDataProvider<ToolItem> {
   private readonly categories: ToolCategory[];
   private readonly byCommand = new Map<string, ToolEntry>();
-  private readonly mutations = new MutationQueue();
 
   constructor(
     registry: TransformRegistry,
@@ -146,53 +144,51 @@ export class ToolsTreeProvider extends SimpleTreeDataProvider<ToolItem> {
   }
 
   /** Toggles a tool's favourite state from its checkbox. */
-  setFavorite(commandId: string, favorite: boolean): Promise<void> {
-    return this.mutations.run(async () => {
-      const current = this.favorites.get();
+  async setFavorite(commandId: string, favorite: boolean): Promise<void> {
+    await this.favorites.update((current) => {
       if (current.includes(commandId) === favorite) {
-        return;
+        return undefined;
       }
-      const next = favorite ? [...current, commandId] : current.filter((id) => id !== commandId);
-      await this.favorites.set(next);
-      this.syncFavorites([commandId]);
-      this.logger.debug('favorite toggled', { commandId, favorite });
+      return favorite ? [...current, commandId] : current.filter((id) => id !== commandId);
     });
+    this.syncFavorites([commandId]);
+    this.logger.debug('favorite set', { commandId, favorite });
   }
 
-  resetFavorites(): Promise<void> {
-    return this.mutations.run(async () => {
-      const previous = this.favorites.get();
-      await this.favorites.delete();
-      this.syncFavorites(previous);
+  async resetFavorites(): Promise<void> {
+    let previous: Favorites = [];
+    await this.favorites.update((current) => {
+      previous = current;
+      return [];
     });
+    this.syncFavorites(previous);
   }
 
   /** Applies a new favourite order after a drag-and-drop reorder. */
-  reorderFavorites(draggedIds: readonly string[], targetId: string | undefined): Promise<void> {
-    return this.mutations.run(async () => {
-      const current = this.favorites.get();
+  async reorderFavorites(draggedIds: readonly string[], targetId: string | undefined): Promise<void> {
+    await this.favorites.update((current) => {
       const requested = new Set(draggedIds.map(toCommandId));
       const dragged = current.filter((id) => requested.has(id));
       if (dragged.length === 0) {
-        return;
+        return undefined;
       }
 
       const remaining = current.filter((id) => !requested.has(id));
       let insertAt = remaining.length;
       if (targetId !== undefined && targetId !== FAVORITES_GROUP_ID) {
         if (!targetId.startsWith(FAVORITE_PREFIX)) {
-          return;
+          return undefined;
         }
         insertAt = remaining.indexOf(targetId.slice(FAVORITE_PREFIX.length));
         if (insertAt < 0) {
-          return;
+          return undefined;
         }
       }
 
       remaining.splice(insertAt, 0, ...dragged);
-      await this.favorites.set(remaining);
-      this.syncFavorites([]);
+      return remaining;
     });
+    this.syncFavorites([]);
   }
 
 

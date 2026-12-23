@@ -94,7 +94,7 @@ export async function replaceByPattern(
   } catch (error) {
     if (error instanceof WizardStepError) {
       context.logger.error('Wizard step failed', error, { step: error.atKey });
-      await context.notify.error(context.l10n.t('Could not read the replacement options.'));
+      context.notify.error(context.l10n.t('Could not read the replacement options.'), { wait: false });
       return;
     }
     throw error;
@@ -135,7 +135,7 @@ export async function replaceByPattern(
   const matches = scopes.length === 0 ? scan.matches : withinScopes(editor, scan.matches, scopes);
 
   if (matches.length === 0) {
-    await context.notify.info(context.l10n.t('No matches.'));
+    context.notify.info(context.l10n.t('No matches.'), { wait: false });
     return;
   }
 
@@ -161,7 +161,7 @@ export async function replaceByPattern(
   const positions = editor.positionsAt(offsets);
   const location = editor.location();
   if (location === undefined) {
-    await context.notify.error(context.l10n.t('Save the file before replacing across it.'));
+    context.notify.error(context.l10n.t('Save the file before replacing across it.'), { wait: false });
     return;
   }
 
@@ -178,7 +178,7 @@ export async function replaceByPattern(
   );
 
   if (!applied) {
-    await context.notify.error(context.l10n.t('The editor rejected the edit. The file may be read-only.'));
+    context.notify.error(context.l10n.t('The editor rejected the edit. The file may be read-only.'), { wait: false });
     return;
   }
 
@@ -229,7 +229,7 @@ async function scanDocument(
     const [result] = outcome.results;
     return outcome.cancelled ? undefined : result;
   } catch (error) {
-    await reportScanFailure(context, error, request.timeoutMs);
+    reportScanFailure(context, error, request.timeoutMs);
     return undefined;
   }
 }
@@ -309,29 +309,26 @@ function truncate(text: string, limit = 60): string {
 }
 
 /** Turns a scan failure into advice, since the causes need different fixes. */
-async function reportScanFailure(
-  context: ReplaceContext,
-  error: unknown,
-  timeoutMs: number
-): Promise<void> {
+function reportScanFailure(context: ReplaceContext, error: unknown, timeoutMs: number): void {
   if (isCancellation(error)) {
     return;
   }
   if (error instanceof RegexTimeoutError) {
-    await context.notify.error(
+    context.notify.error(
       context.l10n.t(
         'The pattern did not finish within {0}ms. It is probably backtracking — try anchoring it or making a quantifier less greedy.',
         String(timeoutMs)
-      )
+      ),
+      { wait: false }
     );
     return;
   }
   if (error instanceof RegexError) {
-    await context.notify.error(error.message);
+    context.notify.error(error.message, { wait: false });
     return;
   }
   context.logger.error('Regex scan failed', error);
-  await context.notify.error(context.l10n.t('The pattern could not be run.'));
+  context.notify.error(context.l10n.t('The pattern could not be run.'), { wait: false });
 }
 
 /**
@@ -354,7 +351,7 @@ export async function extractMatches(
   const isCurrent = captureEditTarget(editor, 'primary');
   const subject = editor.selectedText();
   if (subject === '') {
-    await context.notify.error(context.l10n.t('Select the text to extract from.'));
+    context.notify.error(context.l10n.t('Select the text to extract from.'), { wait: false });
     return;
   }
 
@@ -389,7 +386,7 @@ export async function extractMatches(
       timeoutMs
     );
   } catch (error) {
-    await reportScanFailure(context, error, timeoutMs);
+    reportScanFailure(context, error, timeoutMs);
     return;
   }
 
@@ -397,7 +394,7 @@ export async function extractMatches(
     return warnTargetChanged(context);
   }
   if (scan.matches.length === 0) {
-    await context.notify.info(context.l10n.t('No matches.'));
+    context.notify.info(context.l10n.t('No matches.'), { wait: false });
     return;
   }
 
@@ -409,7 +406,7 @@ export async function extractMatches(
   // The matching already happened, in the worker; the callback only has to hand
   // back what replaces the selection.
   if (!(await editor.transformSelection(() => extracted))) {
-    await context.notify.error(context.l10n.t('The editor rejected the edit. The file may be read-only.'));
+    context.notify.error(context.l10n.t('The editor rejected the edit. The file may be read-only.'), { wait: false });
     return;
   }
 

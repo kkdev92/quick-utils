@@ -114,10 +114,8 @@ describe('Regex Tester subject sources', () => {
     const find = vi.mocked(vscode.workspace.findFiles);
     find.mockResolvedValueOnce([file]).mockResolvedValueOnce([]).mockResolvedValueOnce([file]);
     vi.mocked(vscode.workspace.fs.readFile).mockResolvedValue(new TextEncoder().encode('log'));
+    host.quickInput._respondWith('**/*.log');
     panel._receive({ k: 'req', id: 'glob', method: 'loadFromGlob', params: null });
-    await vi.waitFor(() => expect(host.quickInput.inputBoxes).toHaveLength(1));
-    host.quickInput.inputBoxes[0]!._type('**/*.log');
-    host.quickInput.inputBoxes[0]!._accept();
     await vi.waitFor(() =>
       expect(panel.posted).toContainEqual(
         expect.objectContaining({

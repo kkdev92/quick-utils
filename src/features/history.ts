@@ -94,7 +94,6 @@ const MAX_STORED_OUTPUT = 256;
 export class HistoryStore implements vscode.Disposable {
   private readonly storage: TypedStorage<HistoryData>;
   private readonly emitter = new vscode.EventEmitter<boolean>();
-  private readonly mutations = new MutationQueue();
 
   /** Fires after a successful mutation with whether any entries remain. */
   readonly onDidChange = this.emitter.event;
@@ -130,15 +129,12 @@ export class HistoryStore implements vscode.Disposable {
         : {}),
     };
 
-    await this.mutations.run(async () => {
-      const data = this.storage.get();
-      await this.storage.set({
-        version: HISTORY_VERSION,
-        entries: [trimmed, ...data.entries].slice(0, limit),
-      });
-      this.emitter.fire(true);
-      this.logger.trace('history entry added', { id: entry.id });
-    });
+    await this.storage.update(({ entries }) => ({
+      version: HISTORY_VERSION,
+      entries: [trimmed, ...entries].slice(0, limit),
+    }));
+    this.emitter.fire(true);
+    this.logger.trace('history entry added', { id: entry.id });
   }
 
   /** Every entry, most recent first. */
@@ -152,12 +148,10 @@ export class HistoryStore implements vscode.Disposable {
   }
 
   /** Removes every entry. */
-  clear(): Promise<void> {
-    return this.mutations.run(async () => {
-      await this.storage.delete();
-      this.emitter.fire(false);
-      this.logger.info('History cleared');
-    });
+  async clear(): Promise<void> {
+    await this.storage.delete();
+    this.emitter.fire(false);
+    this.logger.info('History cleared');
   }
 
   dispose(): void {

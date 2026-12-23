@@ -390,12 +390,31 @@ const cases: readonly Case[] = [
     },
   },
 
-  // No case for the preset commands, deliberately. Both of them end in a
-  // notification or a status flash, and neither is observable from here — while
-  // a notification is exactly what the header of this file says will hang the
-  // host. What they do is already pinned where it can be: parsing and the store
-  // in test/unit/presets.test.ts, and the declared watcher reaching the plan in
-  // test/integration/testHost.test.ts.
+  {
+    name: 'a command that only reports something is over before its message is closed',
+    run: async () => {
+      // VS Code answers a notification when it is closed, and nobody closes this
+      // one. `runCommands`, which is how a keybinding runs a sequence, waits for
+      // each command before it goes on to the next. What Reload Snippets says is
+      // not observable from here: test/integration/testHost.test.ts reads it.
+      let reached = false;
+      const next = vscode.commands.registerCommand('ehProbe.next', () => {
+        reached = true;
+      });
+      try {
+        await Promise.race([
+          vscode.commands.executeCommand('runCommands', {
+            commands: [COMMANDS.RELOAD_PRESETS, 'ehProbe.next'],
+          }),
+          new Promise((resolve) => setTimeout(resolve, 5000)),
+        ]);
+        assert.ok(reached, 'the next command of the sequence had not run after 5 seconds');
+      } finally {
+        next.dispose();
+        await vscode.commands.executeCommand('notifications.clearAll');
+      }
+    },
+  },
 ];
 
 /** VS Code's entry point for `extensionTestsPath`. */
