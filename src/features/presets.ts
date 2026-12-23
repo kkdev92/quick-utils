@@ -22,6 +22,7 @@
 import {
   err,
   ok,
+  plainText,
   s,
   toPickItem,
   validateSchema,
@@ -222,8 +223,9 @@ export async function reloadPresets(context: PresetContext): Promise<void> {
 
   const { issues, presets, loadedFrom } = context.presets;
   if (issues.length > 0) {
+    // The issues repeat what the file says, and the file came with the folder.
     context.notify.error(
-      context.l10n.t('{0} could not be read: {1}', PRESET_FILE, issues.join('; ')),
+      plainText(context.l10n.t('{0} could not be read: {1}', PRESET_FILE, issues.join('; '))),
       { wait: false }
     );
     return;
