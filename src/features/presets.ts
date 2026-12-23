@@ -183,8 +183,9 @@ export interface PresetContext extends Services {
  */
 export async function insertPreset(context: PresetContext, editor: ActiveEditor): Promise<void> {
   if (context.presets.presets.length === 0) {
-    await context.notify.info(
-      context.l10n.t('No snippets yet. Add a {0} to this workspace.', PRESET_FILE)
+    context.notify.info(
+      context.l10n.t('No snippets yet. Add a {0} to this workspace.', PRESET_FILE),
+      { wait: false }
     );
     return;
   }
@@ -221,13 +222,14 @@ export async function reloadPresets(context: PresetContext): Promise<void> {
 
   const { issues, presets, loadedFrom } = context.presets;
   if (issues.length > 0) {
-    await context.notify.error(
-      context.l10n.t('{0} could not be read: {1}', PRESET_FILE, issues.join('; '))
+    context.notify.error(
+      context.l10n.t('{0} could not be read: {1}', PRESET_FILE, issues.join('; ')),
+      { wait: false }
     );
     return;
   }
   if (loadedFrom === undefined) {
-    await context.notify.info(context.l10n.t('No {0} in this workspace.', PRESET_FILE));
+    context.notify.info(context.l10n.t('No {0} in this workspace.', PRESET_FILE), { wait: false });
     return;
   }
   context.status.flash(

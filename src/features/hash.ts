@@ -281,7 +281,7 @@ async function digestSelections(
 
   const values = editor.selectedTexts().map(digest);
   if (!(await editor.transformSelections((original, index) => values[index] ?? original))) {
-    await context.notify.error(context.l10n.t('The editor rejected the edit. The file may be read-only.'));
+    context.notify.error(context.l10n.t('The editor rejected the edit. The file may be read-only.'), { wait: false });
     return;
   }
 
@@ -335,13 +335,13 @@ async function resolveSecret(context: HashContext): Promise<Uint8Array | undefin
   const stored = await context.secrets.get(`${SECRET_PREFIX}${picked.value}`);
   if (stored === undefined) {
     // Deleted from the keychain between listing and reading, or by another window.
-    await context.notify.error(context.l10n.t('That secret is no longer stored.'));
+    context.notify.error(context.l10n.t('That secret is no longer stored.'), { wait: false });
     return undefined;
   }
 
   const result = readKey(stored, encoding);
   if (!result.ok) {
-    await context.notify.error(explainKeyFailure(context.l10n, result.error, encoding));
+    context.notify.error(explainKeyFailure(context.l10n, result.error, encoding), { wait: false });
     return undefined;
   }
   return result.value;
@@ -395,7 +395,7 @@ async function addSecret(
 
   const result = readKey(value, encoding);
   if (!result.ok) {
-    await context.notify.error(explainKeyFailure(context.l10n, result.error, encoding));
+    context.notify.error(explainKeyFailure(context.l10n, result.error, encoding), { wait: false });
     return undefined;
   }
 
@@ -437,7 +437,7 @@ export async function setDefaultSecret(context: HashContext): Promise<void> {
 
   const stored = await context.secrets.get(`${SECRET_PREFIX}${picked.value}`);
   if (stored === undefined) {
-    await context.notify.error(context.l10n.t('That secret is no longer stored.'));
+    context.notify.error(context.l10n.t('That secret is no longer stored.'), { wait: false });
     return;
   }
 

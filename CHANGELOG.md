@@ -7,11 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Updated `@kkdev92/vscode-ext-kit` from 7.6.0 to 7.7.0. The production
+  extension bundle grows from 190,746 to 194,986 bytes. Building the previous
+  source with the new dependency accounts for 4,344 bytes, and the extension
+  changes take 104 bytes off. The webview scripts grow by 242 bytes (Regex
+  Tester) and 240 bytes (Scratchpad). The worker is byte-for-byte unchanged.
+
 ### Fixed
 
 - **Format JSON**, **Minify JSON** and **Sort JSON Keys** preserve the original
   number text, including large integer IDs, precise decimals and exponents.
   **Sort JSON Keys** also sorts numeric keys as text, so `"10"` precedes `"2"`.
+- Confirmations no longer show a **Cancel** button beside **No**. The two did
+  the same thing.
+- A command that ends by showing a message no longer waits until the message is
+  closed. A keyboard shortcut that runs several commands with `runCommands`
+  now continues past **Transform Clipboard** or **Reload Workspace Snippets**.
 
 ## [0.10.0] - 2026-12-14
 

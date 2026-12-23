@@ -85,7 +85,7 @@ function editorSubject(
 export async function testSelection(context: TesterServices, editor: ActiveEditor): Promise<void> {
   const selection = editor.selectedText();
   if (selection.length === 0) {
-    await context.notify.info(context.l10n.t('Select some text first.'));
+    context.notify.info(context.l10n.t('Select some text first.'), { wait: false });
     return;
   }
   await openRegexTester(context, editorSubject(context, editor, selection));
@@ -163,8 +163,9 @@ export async function initialiseRegexTester(
     } catch (error) {
       if (!controller.signal.aborted) {
         context.logger.warn('Could not deliver the regex selection', { error: String(error) });
-        await context.notify.warn(
-          context.l10n.t('The Regex Tester could not load the selection. Try again.')
+        context.notify.warn(
+          context.l10n.t('The Regex Tester could not load the selection. Try again.'),
+          { wait: false }
         );
       }
     } finally {
@@ -449,7 +450,7 @@ async function readGlob(
 ): Promise<Subject | undefined> {
   const found = await vscode.workspace.findFiles(glob, '**/node_modules/**', GLOB_FILE_LIMIT);
   if (found.length === 0 && notifyIfEmpty) {
-    await context.notify.warn(context.l10n.t('No files matched that pattern.'));
+    context.notify.warn(context.l10n.t('No files matched that pattern.'), { wait: false });
     return undefined;
   }
 

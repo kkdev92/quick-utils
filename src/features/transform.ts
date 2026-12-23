@@ -118,7 +118,7 @@ export async function transformAgain(
   const id = context.lastTransform.get();
   const transform = id === undefined ? undefined : context.registry.get(id);
   if (transform === undefined) {
-    await context.notify.error(context.l10n.t('Nothing to apply again — run a transform first.'));
+    context.notify.error(context.l10n.t('Nothing to apply again — run a transform first.'), { wait: false });
     return;
   }
   await applyTransform(context, editor, transform);
@@ -170,7 +170,7 @@ async function applyTransform(
   transform: TransformDescriptor
 ): Promise<void> {
   if (!ensureSelection(editor, transform.kind)) {
-    await context.notify.error(context.l10n.t('Select some text first.'));
+    context.notify.error(context.l10n.t('Select some text first.'), { wait: false });
     return;
   }
 
@@ -184,7 +184,7 @@ async function applyTransform(
     // The lib layer's messages are written for this moment ("Input decodes to
     // bytes that are not valid UTF-8 text"), so they are shown verbatim.
     const detail = error instanceof Error ? error.message : String(error);
-    await context.notify.error(context.l10n.t('{0} failed: {1}', context.l10n.t(transform.label), detail));
+    context.notify.error(context.l10n.t('{0} failed: {1}', context.l10n.t(transform.label), detail), { wait: false });
     context.logger.debug('transform rejected its input', { id: transform.id, detail });
     return;
   }
@@ -196,7 +196,7 @@ async function applyTransform(
   );
 
   if (!applied) {
-    await context.notify.error(context.l10n.t('The editor rejected the edit. The file may be read-only.'));
+    context.notify.error(context.l10n.t('The editor rejected the edit. The file may be read-only.'), { wait: false });
     return;
   }
 
@@ -258,7 +258,10 @@ async function readClipboard(
   } catch (error) {
     if (error instanceof RetryExhaustedError) {
       context.logger.error('Clipboard read failed', error, { attempts: error.attempts });
-      await context.notify.error(context.l10n.t('Could not read the clipboard. Another application may be holding it.'));
+      context.notify.error(
+        context.l10n.t('Could not read the clipboard. Another application may be holding it.'),
+        { wait: false }
+      );
       return;
     }
     throw error;
@@ -274,7 +277,7 @@ export async function transformClipboard(
     return;
   }
   if (text.length === 0) {
-    await context.notify.error(context.l10n.t('The clipboard is empty.'));
+    context.notify.error(context.l10n.t('The clipboard is empty.'), { wait: false });
     return;
   }
 
@@ -295,7 +298,7 @@ export async function transformClipboard(
     output = transform.apply(text);
   } catch (error) {
     const detail = error instanceof Error ? error.message : String(error);
-    await context.notify.error(context.l10n.t('{0} failed: {1}', context.l10n.t(transform.label), detail));
+    context.notify.error(context.l10n.t('{0} failed: {1}', context.l10n.t(transform.label), detail), { wait: false });
     return;
   }
 
@@ -304,7 +307,7 @@ export async function transformClipboard(
     return;
   }
   if (current !== text) {
-    await context.notify.warn(context.l10n.t('The clipboard changed. Run the command again.'));
+    context.notify.warn(context.l10n.t('The clipboard changed. Run the command again.'), { wait: false });
     return;
   }
   await context.clipboard.writeText(output);

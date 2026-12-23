@@ -86,7 +86,7 @@ async function insertGenerated(
 ): Promise<void> {
   const values = await insertPerCursor(editor, generate);
   if (values.length === 0) {
-    await context.notify.error(context.l10n.t('The editor rejected the edit. The file may be read-only.'));
+    context.notify.error(context.l10n.t('The editor rejected the edit. The file may be read-only.'), { wait: false });
     return;
   }
 
@@ -161,7 +161,7 @@ export async function insertPassword(
   } catch (error) {
     if (error instanceof WizardStepError) {
       context.logger.error('Wizard step failed', error, { step: error.atKey });
-      await context.notify.error(context.l10n.t('Could not build the password options.'));
+      context.notify.error(context.l10n.t('Could not build the password options.'), { wait: false });
       return;
     }
     throw error;
@@ -184,7 +184,7 @@ export async function insertPassword(
     });
   } catch (error) {
     if (error instanceof PasswordOptionsError) {
-      await context.notify.error(error.message);
+      context.notify.error(error.message, { wait: false });
       return;
     }
     throw error;
@@ -192,7 +192,7 @@ export async function insertPassword(
 
   const applied = await editor.insertAtCursor(password);
   if (!applied) {
-    await context.notify.error(context.l10n.t('The editor rejected the edit. The file may be read-only.'));
+    context.notify.error(context.l10n.t('The editor rejected the edit. The file may be read-only.'), { wait: false });
     return;
   }
   context.status.flash(`$(shield) ${context.l10n.t('Password inserted')}`, 2000);
@@ -219,7 +219,7 @@ export async function insertLorem(
   const text = loremIpsum(picked.value);
   const start = (editor.selections[0]?.start ?? { line: 0, character: 0 });
   if (!(await editor.insertAtCursor(text))) {
-    await context.notify.error(context.l10n.t('The editor rejected the edit. The file may be read-only.'));
+    context.notify.error(context.l10n.t('The editor rejected the edit. The file may be read-only.'), { wait: false });
     return;
   }
 
@@ -296,7 +296,7 @@ export async function insertDateTime(
   } catch (error) {
     if (error instanceof WizardStepError) {
       context.logger.error('Wizard step failed', error, { step: error.atKey });
-      await context.notify.error(context.l10n.t('Could not build the date format list.'));
+      context.notify.error(context.l10n.t('Could not build the date format list.'), { wait: false });
       return;
     }
     throw error;
@@ -313,7 +313,7 @@ export async function insertDateTime(
       : formatDateTime(pattern === CUSTOM_PATTERN ? (custom ?? '') : pattern, now);
 
   if (!(await editor.insertAtCursor(text))) {
-    await context.notify.error(context.l10n.t('The editor rejected the edit. The file may be read-only.'));
+    context.notify.error(context.l10n.t('The editor rejected the edit. The file may be read-only.'), { wait: false });
     return;
   }
 
@@ -353,7 +353,7 @@ export async function convertTimestamp(
   try {
     date = parseUnixTimestamp(entered);
   } catch (error) {
-    await context.notify.error(error instanceof Error ? error.message : String(error));
+    context.notify.error(error instanceof Error ? error.message : String(error), { wait: false });
     return;
   }
 
@@ -381,11 +381,11 @@ export async function convertTimestamp(
       (selection.start.line === selection.end.line &&
         selection.start.character === selection.end.character);
     if (isCaret) {
-      await context.notify.error(context.l10n.t('Select the timestamp you want to replace.'));
+      context.notify.error(context.l10n.t('Select the timestamp you want to replace.'), { wait: false });
       return;
     }
     if (!(await editor.replace(selection, local))) {
-      await context.notify.error(context.l10n.t('The editor rejected the edit. The file may be read-only.'));
+      context.notify.error(context.l10n.t('The editor rejected the edit. The file may be read-only.'), { wait: false });
       return;
     }
     await context.history.add({

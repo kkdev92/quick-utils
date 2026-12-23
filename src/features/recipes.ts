@@ -44,12 +44,12 @@ async function persist(context: Context, before: Recipe | undefined, after: Reci
   const { l10n, notify, recipes } = context;
   try {
     if (!await recipes.change(before, after)) {
-      await notify.warn(l10n.t('The recipe list changed. Reopen it and try again.'));
+      notify.warn(l10n.t('The recipe list changed. Reopen it and try again.'), { wait: false });
       return;
     }
   } catch (error) {
     context.logger.error('Recipe write failed', error);
-    await notify.error(l10n.t('Could not update the saved recipes.'));
+    notify.error(l10n.t('Could not update the saved recipes.'), { wait: false });
     return;
   }
   context.status.flash(after ? l10n.t('Recipe saved') : l10n.t('Recipe deleted'), 2000);
@@ -61,7 +61,7 @@ export async function editRecipe(context: Context, editor: ActiveEditor, signal:
   const isCurrent = captureEditTarget(editor, 'all');
   const saved = recipes.list();
   if (!saved) {
-    await notify.error(l10n.t('The saved recipes could not be read. No recipes were changed.'));
+    notify.error(l10n.t('The saved recipes could not be read. No recipes were changed.'), { wait: false });
     return;
   }
   const items = saved.map((recipe) => toPickItem<Recipe | undefined>(recipe, {
@@ -146,7 +146,7 @@ export async function editRecipe(context: Context, editor: ActiveEditor, signal:
         }
         const stage = registry.get(step.id);
         if (!stage) {
-          await notify.error(l10n.t('Remove or disable the unavailable step “{0}”.', step.id));
+          notify.error(l10n.t('Remove or disable the unavailable step “{0}”.', step.id), { wait: false });
           break;
         }
         stages.push(stage);
