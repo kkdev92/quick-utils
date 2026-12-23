@@ -7,12 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.10.1] - 2026-12-23
+
+**Formatting JSON keeps every number as it was written.** Messages show text
+from a file as text, and no longer hold up the command that shows them.
+
 ### Changed
 
 - Updated `@kkdev92/vscode-ext-kit` from 7.6.0 to 7.7.0. The production
-  extension bundle grows from 190,746 to 195,081 bytes. Building the previous
+  extension bundle grows from 190,762 to 195,081 bytes. Building the previous
   source with the new dependency accounts for 4,344 bytes, and the extension
-  changes take 9 bytes off. The webview scripts grow by 242 bytes (Regex
+  changes take 25 bytes off. The webview scripts grow by 242 bytes (Regex
   Tester) and 240 bytes (Scratchpad). The worker is byte-for-byte unchanged.
 
 ### Fixed
@@ -545,7 +550,8 @@ First release.
 - Tools and History views in the activity bar.
 - Localised UI (English, Japanese).
 
-[Unreleased]: https://github.com/kkdev92/quick-utils/compare/v0.10.0...HEAD
+[Unreleased]: https://github.com/kkdev92/quick-utils/compare/v0.10.1...HEAD
+[0.10.1]: https://github.com/kkdev92/quick-utils/compare/v0.10.0...v0.10.1
 [0.10.0]: https://github.com/kkdev92/quick-utils/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/kkdev92/quick-utils/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/kkdev92/quick-utils/compare/v0.7.1...v0.8.0
