@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-24
+
+**Quick Utils runs in the Agents window of VS Code.** The commands work on what
+you open there, with the snippets of the folder that the open session is in.
+
 ### Added
 
 - Quick Utils runs in the Agents window of VS Code, which did not start it
@@ -576,7 +581,8 @@ First release.
 - Tools and History views in the activity bar.
 - Localised UI (English, Japanese).
 
-[Unreleased]: https://github.com/kkdev92/quick-utils/compare/v0.10.1...HEAD
+[Unreleased]: https://github.com/kkdev92/quick-utils/compare/v0.11.0...HEAD
+[0.11.0]: https://github.com/kkdev92/quick-utils/compare/v0.10.1...v0.11.0
 [0.10.1]: https://github.com/kkdev92/quick-utils/compare/v0.10.0...v0.10.1
 [0.10.0]: https://github.com/kkdev92/quick-utils/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/kkdev92/quick-utils/compare/v0.8.0...v0.9.0
