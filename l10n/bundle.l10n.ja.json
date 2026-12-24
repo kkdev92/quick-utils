@@ -170,6 +170,7 @@
   "Select the timestamp you want to replace.": "置き換えたいタイムスタンプを選択してください。",
   "Select transforms to run in sequence": "順に実行する変換を選択",
   "Set one now": "今すぐ設定する",
+  "Show Log": "ログを表示",
   "Signing secret": "署名用シークレット",
   "Sort JSON Keys": "JSON のキーを並べ替え",
   "Sort Lines (A→Z)": "行を並べ替え (A→Z)",

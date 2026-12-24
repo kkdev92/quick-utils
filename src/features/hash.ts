@@ -13,6 +13,7 @@ import {
   mapResult,
   mapResultErr,
   ok,
+  PickButtonLocation,
   toPickButton,
   toPickItem,
   unwrap,
@@ -503,7 +504,7 @@ async function showSecretList(context: HashContext): Promise<SecretAction | unde
   const deleteButton = toPickButton('trash', { tooltip: context.l10n.t('Delete this secret') });
   const addButton = toPickButton('add', {
     tooltip: context.l10n.t('Add a secret…'),
-    location: vscode.QuickInputButtonLocation.Title,
+    location: PickButtonLocation.Title,
   });
 
   let action: SecretAction | undefined;

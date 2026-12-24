@@ -17,6 +17,7 @@ import {
   describePlan,
   Localization,
   Log,
+  LogChannel,
   Operations,
   Secrets,
   StatusBar,
@@ -449,7 +450,7 @@ const quickUtils = defineModule('quickUtils', { uses, compatibility: ModuleCompa
   module.commands.handleTextEditor(Cmd.TransformAgain, onEditor(transforming, transformAgain));
   module.commands.handleTextEditor(Cmd.TransformPipeline, onEditor(transforming, runPipeline));
   module.commands.handleTextEditor(Cmd.TransformRecipes, {
-    inject: { ...transforming, recipes: Recipes },
+    inject: { ...transforming, recipes: Recipes, logChannel: LogChannel },
     execute: (operation, editor, _args, services) => editRecipe(services, editor, operation.signal),
   });
 

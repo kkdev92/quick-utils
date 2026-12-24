@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- The message that a recipe could not be saved or deleted has a **Show Log**
+  button. The log has the reason.
+
 ## [0.10.1] - 2026-12-23
 
 **Formatting JSON keeps every number as it was written.** Messages show text

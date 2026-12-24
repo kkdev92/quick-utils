@@ -53,6 +53,22 @@ describe('transform recipes', () => {
     expect(host.editors.undoStops).toEqual(['both']);
   });
 
+  it('offers the log when a recipe could not be saved, and ends without waiting for an answer', async () => {
+    vi.spyOn(host.storage.workspace, 'update').mockRejectedValueOnce(new Error('disk full'));
+    let press!: (index: number) => void;
+    const show = vi.spyOn(host.notifications, 'show')
+      .mockReturnValueOnce(new Promise((resolve) => { press = resolve; }));
+    choose(undefined, 'add', 'case.upper', 'save');
+    host.quickInput._respondWith('Example');
+    await run();
+
+    expect(show).toHaveBeenCalledOnce();
+    expect(host.logChannel.shown).toEqual([]);
+    press(0);
+    await vi.waitFor(() => expect(host.logChannel.shown).toHaveLength(1));
+    expect(host.logs.at('error').map((entry) => entry.message)).toEqual(['Recipe write failed']);
+  });
+
   it('stops expanding recipes before preview and counts all selections together', async () => {
     // Both inputs start at two characters. Each fits the budget even after
     // 21 doublings, but their combined length exceeds it at the final step.

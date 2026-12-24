@@ -623,6 +623,6 @@
     "vitest": "^4.1.10"
   },
   "dependencies": {
-    "@kkdev92/vscode-ext-kit": "^7.7.0"
+    "@kkdev92/vscode-ext-kit": "^7.9.0"
   }
 }
