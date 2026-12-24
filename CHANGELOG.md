@@ -13,13 +13,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   **Replace by Pattern…** keeps what you entered, in that step and in the ones
   after it. A step that you came back to had its default again.
 - Updated `@kkdev92/vscode-ext-kit` from 7.9.0 to 7.10.0. The production
-  extension bundle grows from 203,203 to 207,945 bytes. Building the previous
+  extension bundle grows from 203,203 to 208,361 bytes. Building the previous
   source with the new dependency accounts for 4,403 bytes, and the extension
-  changes add 339 bytes. The webview scripts and the worker are byte-for-byte
+  changes add 755 bytes. The webview scripts and the worker are byte-for-byte
   unchanged.
 
 ### Fixed
 
+- **From editor** in the Regex Tester takes the text of the editor that you were
+  last in. Since 0.3.0 it did nothing while the tester had the focus, as when you
+  had just opened it or typed a pattern. After a click in the Output panel it took
+  the text of that panel.
 - Closing the Regex Tester stops the pattern that is running. It ran on until
   the time limit, and the message that it was abandoned came after the panel was
   closed.
