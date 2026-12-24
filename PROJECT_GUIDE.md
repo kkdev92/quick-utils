@@ -162,6 +162,7 @@ goes out to the other extensions that use it. If you are changing the kit:
 | Typed storage, migrations, secrets | Record and clear history, reorder favorites, and sign a selection with a key from the OS keychain. |
 | Trees, pagination, context keys, status items | Reorder favorites in Tools, page through History, or inspect a selection. |
 | Quick input, wizards, progress, cancellation, workspace and file watchers | Build a pipeline, watch a workspace glob, reload snippets, or follow a file in the Regex Tester. |
+| Notifications with buttons, the log channel, the Agents window | Copy a digest from its notification, press **Show Log** after a recipe could not be saved, or run **Reload Workspace Snippets** in the Agents window. |
 | Webviews, RPC, browser helpers and localization | Open or restore the Regex Tester, or insert a transform result from Scratchpad. |
 | Managed raw registrations and test adapters | The decode hover uses VS Code directly. Integration tests run both the compiled bundle with the kit's VS Code mock and the production plan with its Test Host. Desktop tests exercise VS Code itself. |
 
@@ -311,8 +312,10 @@ enter), and the token under the pointer when you hover over it, which is decoded
 in memory and shown in the hover, never written anywhere.
 
 The one file it reads without being asked is the workspace's shared snippet
-file, `.quick-utils.json`: it is loaded when the extension starts and reloaded
-when it changes. In an untrusted workspace it is not read at all.
+file, `.quick-utils.json`: it is loaded when the extension starts, and reloaded
+when it changes and when the workspace gets another first folder. The Agents
+window of VS Code does that when you turn to a session in another folder. In an
+untrusted workspace it is not read at all.
 
 ### Supply chain notes
 

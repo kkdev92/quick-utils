@@ -17,6 +17,8 @@ import {
   describePlan,
   Localization,
   Log,
+  LogChannel,
+  Notifications,
   Operations,
   Secrets,
   StatusBar,
@@ -35,6 +37,7 @@ import {
 
 import * as vscode from 'vscode';
 
+import { Announcer, createAnnounce } from './core/announce';
 import { createQuickUtilsApi } from './core/api';
 import { KIT_VERSION } from './core/build';
 import * as Cmd from './core/commands';
@@ -162,6 +165,11 @@ const quickUtils = defineModule('quickUtils', { uses, compatibility: ModuleCompa
   module.services.singleton(AppLog, {
     inject: { logger: Log, config: Settings.token },
     create: ({ logger, config }) => filterLogger(logger, () => config.read().get(CONFIG.LOG_LEVEL)),
+  });
+
+  module.services.singleton(Announcer, {
+    inject: { status: StatusBar, notify: Notifications, workspace: Workspace },
+    create: createAnnounce,
   });
 
   module.services.singleton(Registry, {
@@ -306,8 +314,17 @@ const quickUtils = defineModule('quickUtils', { uses, compatibility: ModuleCompa
   // opened never fires.
   module.hostedServices.add({
     id: 'quickUtils.presetLoad',
-    inject: { reload: PresetReload },
-    start: async (context, { reload }) => {
+    inject: { reload: PresetReload, workspace: Workspace },
+    start: async (context, { reload, workspace }) => {
+      // VS Code restarts an extension when the first folder of an editor window
+      // changes. The Agents window keeps it running, and its folders are those of
+      // the session that is open, so the snippets have to follow.
+      context.resources.own(
+        workspace.onDidChangeFolders(() => {
+          void reload();
+        })
+      );
+
       await reload();
 
       // An untrusted window reads no preset file at all (see `presetLoader.ts`),
@@ -449,7 +466,7 @@ const quickUtils = defineModule('quickUtils', { uses, compatibility: ModuleCompa
   module.commands.handleTextEditor(Cmd.TransformAgain, onEditor(transforming, transformAgain));
   module.commands.handleTextEditor(Cmd.TransformPipeline, onEditor(transforming, runPipeline));
   module.commands.handleTextEditor(Cmd.TransformRecipes, {
-    inject: { ...transforming, recipes: Recipes },
+    inject: { ...transforming, recipes: Recipes, logChannel: LogChannel },
     execute: (operation, editor, _args, services) => editRecipe(services, editor, operation.signal),
   });
 
@@ -502,8 +519,8 @@ const quickUtils = defineModule('quickUtils', { uses, compatibility: ModuleCompa
   });
 
   module.commands.handle(Cmd.HistoryClear, {
-    inject: { history: History, view: HistoryView, status: StatusBar },
-    execute: async (_operation, _args, { notify, l10n, history, view, status }) => {
+    inject: { history: History, view: HistoryView },
+    execute: async (_operation, _args, { announce, notify, l10n, history, view }) => {
       const confirmed = await notify.confirm(l10n.t('Clear the operation history?'), {
         detail: l10n.t('This cannot be undone.'),
         yesText: l10n.t('Clear'),
@@ -511,7 +528,7 @@ const quickUtils = defineModule('quickUtils', { uses, compatibility: ModuleCompa
       if (confirmed) {
         await history.clear();
         view.resetPaging();
-        status.flash('$(check) ' + l10n.t('History cleared'), 2000);
+        announce('$(check) ' + l10n.t('History cleared'), 2000);
       }
     },
   });
@@ -524,15 +541,15 @@ const quickUtils = defineModule('quickUtils', { uses, compatibility: ModuleCompa
   });
 
   module.commands.handle(Cmd.HistoryCopy, {
-    inject: { status: StatusBar, clipboard: Clipboard },
-    execute: async (_operation, [item], { notify, l10n, status, clipboard }) => {
+    inject: { clipboard: Clipboard },
+    execute: async (_operation, [item], { announce, notify, l10n, clipboard }) => {
       const output = item?.data?.output;
       if (output === undefined) {
         notify.error(l10n.t('That entry has no recorded output.'), { wait: false });
         return;
       }
       await clipboard.writeText(output);
-      status.flash('$(clippy) ' + l10n.t('Copied'), 1500);
+      announce('$(clippy) ' + l10n.t('Copied'), 1500);
     },
   });
 
@@ -568,7 +585,7 @@ const quickUtils = defineModule('quickUtils', { uses, compatibility: ModuleCompa
 
   // ---- Workspace presets -------------------------------------------------
 
-  const presetContext = { presets: Presets, reload: PresetReload, status: StatusBar } as const;
+  const presetContext = { presets: Presets, reload: PresetReload } as const;
 
   module.commands.handleTextEditor(Cmd.InsertPreset, {
     inject: presetContext,
@@ -582,7 +599,7 @@ const quickUtils = defineModule('quickUtils', { uses, compatibility: ModuleCompa
   });
 
   module.commands.handle(Cmd.WatchFiles, {
-    inject: { watchers: FileWatchers, status: StatusBar },
+    inject: { watchers: FileWatchers },
     execute: (operation, _args, injected: WatchContext) => watchFiles(injected, operation),
   });
 });
@@ -626,7 +643,7 @@ const matches = defineModule('quickUtils.matches', {
   compatibility: ModuleCompatibility.WorkspaceNode,
   uses: {
     logger: uses.logger, notify: uses.notify, l10n: uses.l10n, config: uses.config,
-    ask: uses.ask, editors: uses.editors, client: Regex, status: StatusBar,
+    ask: uses.ask, editors: uses.editors, announce: uses.announce, client: Regex, status: StatusBar,
   },
 }, (module) => {
   const entries = [

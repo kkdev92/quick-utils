@@ -28,6 +28,7 @@ import {
 interface Manifest {
   name: string;
   activationEvents: string[];
+  capabilities: Record<string, unknown>;
   contributes: {
     commands: { command: string; title: string; category?: string }[];
     configuration: { properties: Record<string, unknown> };
@@ -51,6 +52,11 @@ it('shows the Clear History toolbar action only for nonempty History', () => {
     ({ command }) => command === COMMANDS.HISTORY_CLEAR
   );
   expect(clear?.when).toBe(`view == ${VIEWS.HISTORY} && ${HAS_HISTORY}`);
+});
+
+// VS Code does not start an extension that has code in its Agents window otherwise.
+it('declares that it runs in the Agents window', () => {
+  expect(manifest.capabilities.agentsWindow).toEqual({ supported: true });
 });
 
 /**

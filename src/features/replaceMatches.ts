@@ -27,7 +27,7 @@ import { captureEditTarget, warnTargetChanged } from './editTarget';
 
 /** Collaborators the replace command needs. */
 export interface ReplaceContext extends Pick<ProgressServices,
-  'logger' | 'config' | 'notify' | 'ask' | 'editors' | 'l10n' | 'progress'
+  'logger' | 'config' | 'notify' | 'announce' | 'ask' | 'editors' | 'l10n' | 'progress'
 > {
   client: RegexClient;
   /** Short-lived confirmations, in the corner. */
@@ -410,11 +410,14 @@ export async function extractMatches(
     return;
   }
 
-  context.status.flash(
-    `$(list-selection) ${context.l10n.plural(scan.matches.length, {
-      one: context.l10n.t('{count} match extracted'),
-      other: context.l10n.t('{count} matches extracted'),
-    })}${scan.truncated ? ` · ${truncatedNote(context.l10n)}` : ''}`,
-    2500
-  );
+  const counted = `$(list-selection) ${context.l10n.plural(scan.matches.length, {
+    one: context.l10n.t('{count} match extracted'),
+    other: context.l10n.t('{count} matches extracted'),
+  })}`;
+  if (scan.truncated) {
+    // The edit does not show that there were more matches than it kept.
+    context.announce(`${counted} · ${truncatedNote(context.l10n)}`, 2500);
+  } else {
+    context.status.flash(counted, 2500);
+  }
 }

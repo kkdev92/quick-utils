@@ -28,7 +28,6 @@ import {
   validateSchema,
   type ActiveEditor,
   type Result,
-  type StatusBarService,
 } from '@kkdev92/vscode-ext-kit';
 
 import type { Services } from '../core/services';
@@ -168,7 +167,6 @@ export class PresetStore {
 export interface PresetContext extends Services {
   readonly presets: PresetStore;
   readonly reload: () => Promise<void>;
-  readonly status: StatusBarService;
 }
 
 /**
@@ -234,7 +232,7 @@ export async function reloadPresets(context: PresetContext): Promise<void> {
     context.notify.info(context.l10n.t('No {0} in this workspace.', PRESET_FILE), { wait: false });
     return;
   }
-  context.status.flash(
+  context.announce(
     `$(check) ${context.l10n.t('{0} snippets loaded', String(presets.length))}`,
     2000
   );

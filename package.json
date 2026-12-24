@@ -51,7 +51,10 @@
       "supported": true,
       "description": "Text is transformed in memory. The extension reads no workspace files unless you pick one — including the shared snippet file, which an untrusted workspace is not read for at all. It spawns no processes other than its own regex worker, and makes no network requests."
     },
-    "virtualWorkspaces": true
+    "virtualWorkspaces": true,
+    "agentsWindow": {
+      "supported": true
+    }
   },
   "contributes": {
     "commands": [
@@ -623,6 +626,6 @@
     "vitest": "^4.1.10"
   },
   "dependencies": {
-    "@kkdev92/vscode-ext-kit": "^7.7.0"
+    "@kkdev92/vscode-ext-kit": "^7.9.0"
   }
 }

@@ -1,4 +1,9 @@
-import { toPickItem, type ActiveEditor, type PickItem } from '@kkdev92/vscode-ext-kit';
+import {
+  toPickItem,
+  type ActiveEditor,
+  type LogChannelService,
+  type PickItem,
+} from '@kkdev92/vscode-ext-kit';
 
 import {
   changeStep, MAX_RECIPE_NAME, MAX_RECIPE_STEPS,
@@ -9,7 +14,7 @@ import { captureEditTarget, warnTargetChanged } from './editTarget';
 import { applyPipeline } from './pipeline';
 import { buildPickEntries, type TransformContext } from './transform';
 
-type Context = TransformContext & { recipes: RecipeBook };
+type Context = TransformContext & { recipes: RecipeBook; logChannel: LogChannelService };
 type Action = 'add' | 'preview' | 'save' | 'delete' | number;
 
 function label(context: Context, step: RecipeStep): string {
@@ -40,6 +45,16 @@ async function editStep(context: Context, steps: RecipeStep[], index: number): P
   return chosen ? changeStep(steps, index, chosen.value) : steps;
 }
 
+/** Says what failed, with a button that opens the log, where the reason is. */
+async function offerLog({ l10n, notify, logChannel }: Context, message: string): Promise<void> {
+  const answer = await notify.error(message, {
+    actions: [{ title: l10n.t('Show Log'), value: 'log' as const }],
+  });
+  if (answer === 'log') {
+    logChannel.show();
+  }
+}
+
 async function persist(context: Context, before: Recipe | undefined, after: Recipe | undefined): Promise<void> {
   const { l10n, notify, recipes } = context;
   try {
@@ -49,10 +64,11 @@ async function persist(context: Context, before: Recipe | undefined, after: Reci
     }
   } catch (error) {
     context.logger.error('Recipe write failed', error);
-    notify.error(l10n.t('Could not update the saved recipes.'), { wait: false });
+    // The command ends here, whether or not the message is ever answered.
+    void offerLog(context, l10n.t('Could not update the saved recipes.'));
     return;
   }
-  context.status.flash(after ? l10n.t('Recipe saved') : l10n.t('Recipe deleted'), 2000);
+  context.announce(after ? l10n.t('Recipe saved') : l10n.t('Recipe deleted'), 2000);
 }
 
 /** A draft is local to this command. Only an explicit save persists it. */

@@ -86,4 +86,29 @@ describe('loadPresets', () => {
 
     expect(store.presets).toEqual([]);
   });
+
+  // The Agents window goes from the folder of one session to that of another
+  // while the extension runs, and the reads can end in either order.
+  it.each([
+    ['finds a file', () => encode({ snippets: [{ name: 'first', body: '1' }] })],
+    ['finds none', () => Promise.reject(new Error('no such file'))],
+  ])('keeps the snippets of the folder that is open when a slower read %s', async (_name, answer) => {
+    const folders = createFakeWorkspace(['/first']);
+    let end!: () => void;
+    const slow = new Promise<void>((resolve) => { end = resolve; });
+    readFile.mockImplementation((uri: { path: string }) =>
+      uri.path.startsWith('/first')
+        ? slow.then(answer)
+        : Promise.resolve(encode({ snippets: [{ name: 'second', body: '2' }] }))
+    );
+    const store = new PresetStore();
+
+    const first = loadPresets(store, folders, logger);
+    folders._setFolders(['/second']);
+    await loadPresets(store, folders, logger);
+    end();
+    await first;
+
+    expect(store.presets.map((preset) => preset.name)).toEqual(['second']);
+  });
 });

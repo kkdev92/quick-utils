@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Quick Utils runs in the Agents window of VS Code, which did not start it
+  before. Snippets come from the folder of the session that is open, and change
+  with it. That window has no status bar, so a message says that a command is
+  done where the editor does not show it, such as **Copied** or **Clipboard
+  transformed**. The messages need VS Code 1.150 or later.
+- The message that a recipe could not be saved or deleted has a **Show Log**
+  button. The log has the reason.
+
+### Changed
+
+- Updated `@kkdev92/vscode-ext-kit` from 7.7.0 to 7.9.0. The production
+  extension bundle grows from 195,081 to 202,795 bytes. Building the previous
+  source with the new dependency accounts for 7,202 bytes, and the extension
+  changes add 512 bytes. The webview scripts grow by 70 bytes (Regex Tester) and
+  68 bytes (Scratchpad). The worker is byte-for-byte unchanged.
+
 ## [0.10.1] - 2026-12-23
 
 **Formatting JSON keeps every number as it was written.** Messages show text
