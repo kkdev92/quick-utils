@@ -50,13 +50,21 @@ export async function loadPresets(
   }
 
   const uri = vscode.Uri.joinPath(folder.uri as vscode.Uri, PRESET_FILE);
-  let text: string;
+  let text: string | undefined;
   try {
     text = new TextDecoder().decode(await vscode.workspace.fs.readFile(uri));
   } catch {
     // Overwhelmingly "there is no such file", which is the normal state of a
     // workspace that does not use presets. A permissions error looks the same
     // from here, and reporting every folder without the file would be noise.
+  }
+
+  // The Agents window can have turned to a session in another folder while the
+  // file was read. That folder loads its own, and this must not replace it.
+  if (workspace.folders()[0]?.uri.toString() !== folder.uri.toString()) {
+    return;
+  }
+  if (text === undefined) {
     store.clear();
     return;
   }

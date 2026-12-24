@@ -68,7 +68,7 @@ async function persist(context: Context, before: Recipe | undefined, after: Reci
     void offerLog(context, l10n.t('Could not update the saved recipes.'));
     return;
   }
-  context.status.flash(after ? l10n.t('Recipe saved') : l10n.t('Recipe deleted'), 2000);
+  context.announce(after ? l10n.t('Recipe saved') : l10n.t('Recipe deleted'), 2000);
 }
 
 /** A draft is local to this command. Only an explicit save persists it. */

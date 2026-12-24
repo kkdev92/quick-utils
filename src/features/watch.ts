@@ -13,11 +13,7 @@
  * file-system handle by the same path. Nothing here disposes anything by hand.
  */
 
-import type {
-  FileWatcherService,
-  OperationContext,
-  StatusBarService,
-} from '@kkdev92/vscode-ext-kit';
+import type { FileWatcherService, OperationContext } from '@kkdev92/vscode-ext-kit';
 
 import type { Services } from '../core/services';
 import { validateWorkspaceGlob } from './workspaceGlob';
@@ -25,7 +21,6 @@ import { validateWorkspaceGlob } from './workspaceGlob';
 /** What the watch command needs beyond the module's ambient set. */
 export interface WatchContext extends Services {
   readonly watchers: FileWatcherService;
-  readonly status: StatusBarService;
 }
 
 /** How long a batch of changes is allowed to settle before it is reported. */
@@ -37,7 +32,7 @@ const BATCH_MS = 300;
  * @example
  * ```ts
  * module.commands.handle(Cmd.WatchFiles, {
- *   inject: { watchers: FileWatchers, status: StatusBar },
+ *   inject: { watchers: FileWatchers },
  *   execute: (operation, _args, injected) => watchFiles(injected, operation),
  * });
  * ```
@@ -92,7 +87,7 @@ export async function watchFiles(
     }
   );
 
-  context.status.flash(
+  context.announce(
     `$(eye) ${context.l10n.t('Stopped watching after {0} changes', String(changes))}`,
     2500
   );

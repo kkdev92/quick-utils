@@ -25,6 +25,7 @@ import {
   type WorkspaceService,
 } from '@kkdev92/vscode-ext-kit';
 
+import { Announcer } from './announce';
 import { EditorSettings, Settings } from './config';
 import { AppLog } from './logging';
 import type { RegexClient } from '../regex/client';
@@ -49,6 +50,8 @@ export const uses = {
   editorConfig: EditorSettings.token,
   /** Messages and confirmations. */
   notify: Notifications,
+  /** Says that something is done which no editor shows. */
+  announce: Announcer,
   /** Quick picks, input boxes and the wizard. */
   ask: QuickInput,
   /** Reading and editing text. */

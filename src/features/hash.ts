@@ -268,7 +268,7 @@ async function digestSelections(
     });
     if (action === 'copy') {
       await vscode.env.clipboard.writeText(value);
-      context.status.flash(`$(clippy) ${context.l10n.t('Copied')}`, 1500);
+      context.announce(`$(clippy) ${context.l10n.t('Copied')}`, 1500);
     }
     await context.history.add({
       id,
@@ -407,7 +407,7 @@ async function addSecret(
   // 64-character hex secret is 32 bytes, and seeing "64 bytes" means it was
   // read as text.
   const size = unwrap(mapResult(result, (bytes) => bytes.byteLength));
-  context.status.flash(`$(lock) ${context.l10n.t('Secret stored ({0} bytes)', String(size))}`, 2500);
+  context.announce(`$(lock) ${context.l10n.t('Secret stored ({0} bytes)', String(size))}`, 2500);
 
   return { name: name.trim(), key: result.value };
 }
@@ -423,7 +423,7 @@ export async function setDefaultSecret(context: HashContext): Promise<void> {
     const stored = await context.secrets.get(`${SECRET_PREFIX}${added.name}`);
     if (stored !== undefined) {
       await context.defaultSecret.write(stored);
-      context.status.flash(`$(star-full) ${context.l10n.t('Default signing key set')}`, 2000);
+      context.announce(`$(star-full) ${context.l10n.t('Default signing key set')}`, 2000);
     }
     return;
   }
@@ -444,7 +444,7 @@ export async function setDefaultSecret(context: HashContext): Promise<void> {
 
   await context.defaultSecret.write(stored);
   context.logger.info('Default signing key set', { name: picked.value });
-  context.status.flash(`$(star-full) ${context.l10n.t('Default signing key set')}`, 2000);
+  context.announce(`$(star-full) ${context.l10n.t('Default signing key set')}`, 2000);
 }
 
 /** What the secrets list resolved to. */
@@ -483,7 +483,7 @@ export async function manageSecrets(context: HashContext): Promise<void> {
     if (confirmed) {
       await context.secrets.delete(`${SECRET_PREFIX}${action.name}`);
       context.logger.info('Deleted an HMAC secret', { name: action.name });
-      context.status.flash(`$(trash) ${context.l10n.t('Secret deleted')}`, 2000);
+      context.announce(`$(trash) ${context.l10n.t('Secret deleted')}`, 2000);
     }
   }
 }
@@ -560,5 +560,5 @@ async function replaceSecret(context: HashContext, name: string): Promise<void> 
   }
 
   await context.secrets.set(`${SECRET_PREFIX}${name}`, value);
-  context.status.flash(`$(lock) ${context.l10n.t('Secret replaced')}`, 2000);
+  context.announce(`$(lock) ${context.l10n.t('Secret replaced')}`, 2000);
 }

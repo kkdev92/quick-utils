@@ -371,7 +371,7 @@ export async function convertTimestamp(
 
   if (action === 'copy') {
     await vscode.env.clipboard.writeText(iso);
-    context.status.flash(`$(clippy) ${context.l10n.t('Copied')}`, 1500);
+    context.announce(`$(clippy) ${context.l10n.t('Copied')}`, 1500);
     return;
   }
 

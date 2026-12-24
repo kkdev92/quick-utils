@@ -319,7 +319,7 @@ export async function transformClipboard(
     return;
   }
   await context.clipboard.writeText(output);
-  context.status.flash(
+  context.announce(
     `$(clippy) ${context.l10n.t('Clipboard transformed')} · ${context.l10n.t(transform.label)}`,
     2500
   );

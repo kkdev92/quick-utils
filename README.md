@@ -50,6 +50,7 @@ Before reporting a problem or working on this project, read the [project guide](
 - **Digests and HMAC**: SHA-256/384/512, SHA-1 and MD5, plus HMAC against a secret held in the OS keychain rather than in your settings — read as text, hex or Base64, because a 64-character hex secret is a 32-byte key
 - **Regex Tester That Cannot Hang**: Patterns run in a worker thread with a time budget, so a catastrophically backtracking pattern is abandoned instead of freezing the editor. Send it a selection from the editor's context menu
 - **Selection Statistics**: Characters, graphemes, words, lines and UTF-8 bytes — word counts come from Unicode segmentation, so they are right for Japanese and Chinese too
+- **In the Agents Window Too**: The commands also run in the Agents window of VS Code, with the snippets of the folder that the open session is in
 - **Extension API**: Other extensions can run the same transforms on a string through `listTransforms()` and `transform(id, input)`, without touching the editor
 - **Local by Design**: No network requests, no telemetry, no bundled service client
 - **Localised**: English and Japanese, for both the UI and the command palette
@@ -235,6 +236,20 @@ The timeline reads History rather than keeping a log of its own, so **Clear
 History** empties it and `quickUtils.historySize` caps it. Operations on an
 untitled document have no file to be listed under, and operations recorded
 before the source was added did not note their file, so neither appears.
+
+### Agents Window
+
+The commands also run in the Agents window of VS Code. Snippets come from the
+`.quick-utils.json` of the folder that the open session is in, and change when
+you turn to a session in another folder. A saved recipe is there in every
+session, because VS Code gives all sessions one workspace.
+
+That window has no status bar, and shows neither the sidebar views of an
+extension nor the Timeline. The Scratchpad, Tools and History views and the
+selection statistics are for editor windows. Where the editor does not show
+that a command is done, a message says it instead, such as **Copied** or
+**Clipboard transformed**. The messages need VS Code 1.150 or later: an earlier
+version does not tell an extension which window it runs in.
 
 ---
 
