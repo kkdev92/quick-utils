@@ -6,11 +6,11 @@
  * that misses one place fails to compile instead of failing at runtime.
  */
 
-/** Configuration section and `publisher.name` suffix. */
+/** Configuration section, and what the name of every command and view starts with. */
 export const EXTENSION_ID = 'quickUtils';
 
-/** Marketplace publisher, needed to look this extension up in the registry. */
-export const PUBLISHER = 'kkdev92';
+/** The publisher and the name in the manifest, which VS Code knows this extension by. */
+export const MARKETPLACE_ID = 'kkdev92.quick-utils';
 
 /** Output channel name. */
 export const EXTENSION_NAME = 'Quick Utils';

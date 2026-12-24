@@ -44,6 +44,12 @@ interface LoadableModule {
   _load: ModuleLoader;
 }
 
+const manifest = JSON.parse(readFileSync(join(__dirname, '../../package.json'), 'utf8')) as {
+  name: string;
+  publisher: string;
+  version: string;
+};
+
 let extension: ExtensionModule;
 let api: QuickUtilsApi;
 let context: ReturnType<typeof createMockExtensionContext>;
@@ -78,12 +84,13 @@ beforeAll(async () => {
 
   extension = require(bundlePath) as ExtensionModule;
 
-  context = createMockExtensionContext(vi);
-  // The real manifest, so the state report has a version to print.
-  (context.extension as { packageJSON: unknown }).packageJSON = JSON.parse(
-    readFileSync(join(__dirname, '../../package.json'), 'utf8')
-  );
+  // VS Code knows an extension by the publisher and the name in its manifest.
+  (vscodeMock.extensions.all as unknown[]).push({
+    id: `${manifest.publisher}.${manifest.name}`,
+    packageJSON: manifest,
+  });
 
+  context = createMockExtensionContext(vi);
   api = await extension.activate(context);
 });
 
@@ -180,6 +187,15 @@ describe('activate', () => {
     // Deliberately not `{ log: true }`: "send me the logs" must not be
     // filtered by a level the user forgot they set.
     expect(diagnostics?.[1]).toBeUndefined();
+  });
+
+  it('reports the version that VS Code has for it', async () => {
+    await vscodeMock.commands.executeCommand(COMMANDS.REPORT_STATE);
+    expect(vscodeMock.workspace.openTextDocument).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        content: expect.stringContaining(`| Extension | ${manifest.version} |`),
+      })
+    );
   });
 
   it('registers its disposables with the extension context', () => {

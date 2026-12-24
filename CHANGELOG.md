@@ -25,6 +25,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   changes add 512 bytes. The webview scripts grow by 70 bytes (Regex Tester) and
   68 bytes (Scratchpad). The worker is byte-for-byte unchanged.
 
+### Fixed
+
+- **Report State** and **Collect Diagnostics to Output** give the version of
+  Quick Utils. Since 0.3.0 they gave `unknown`.
+
 ## [0.10.1] - 2026-12-23
 
 **Formatting JSON keeps every number as it was written.** Messages show text
