@@ -10,11 +10,11 @@
 
 import * as vscode from 'vscode';
 import {
+  defineWebviewProtocol,
   generateCSP,
   generateNonce,
   plainText,
   s,
-  validateSchema,
   type ActiveEditor,
   type ManagedFileWatcher,
   type ManagedWebviewPanel,
@@ -42,16 +42,15 @@ function summarise(context: TesterServices, count: number, truncated: boolean): 
 }
 
 /**
- * Schema for the one request whose parameters cross a trust boundary.
- *
- * The webview runs page script, so its messages are input rather than
- * arguments: a malformed `test` payload should be rejected here, not passed
- * into the worker.
+ * What the page sends, held to a schema: it runs script, so its messages are
+ * input rather than arguments. The person types the pattern and the flags, so
+ * what is wrong with those is for the handler to say.
  */
-const testParamsSchema = s.object({
-  pattern: s.string({ maxLength: 4096 }),
-  flags: s.string({ maxLength: 8, pattern: /^[gimsuyvd]*$/ }),
-  input: s.string(),
+export const RegexTesterProtocol = defineWebviewProtocol<RegexTesterSchema>({
+  hostRequests: {
+    test: s.object({ pattern: s.string(), flags: s.string(), input: s.string() }),
+    revealMatch: s.object({ index: s.number({ integer: true, min: 0 }), length: s.number({ integer: true, min: 0 }) }),
+  },
 });
 
 type TesterPanel = ManagedWebviewPanel<RegexTesterSchema>;
@@ -105,7 +104,8 @@ export async function openRegexTester(
     return;
   }
 
-  const panel = context.webviews.openPanel<RegexTesterSchema>({
+  const panel = context.webviews.openPanel({
+    protocol: RegexTesterProtocol,
     viewType: REGEX_TESTER_VIEW_TYPE,
     title: context.l10n.t('Regex Tester'),
     column: vscode.ViewColumn.Beside,
@@ -242,38 +242,27 @@ export async function initialiseRegexTester(
     }
   });
 
-  panel.rpc.onRequest('test', async (params) => {
-    const validated = validateSchema(testParamsSchema, params);
-    if (!('value' in validated)) {
-      context.logger.warn('Rejected a malformed test request from the webview', {
-        issues: validated.issues.map((issue) => issue.message),
-      });
-      return {
-        matches: [],
-        truncated: false,
-        summary: '',
-        error: context.l10n.t('Invalid request.'),
-      };
+  panel.rpc.onRequest('test', async ({ pattern, flags, input }, operation) => {
+    if (pattern.length > 4096 || !/^[gimsuyvd]{0,8}$/.test(flags)) {
+      return { matches: [], truncated: false, summary: '', error: context.l10n.t('Invalid request.') };
     }
-
-    const { pattern, flags, input } = validated.value;
     if (pattern.length === 0) {
       return { matches: [], truncated: false, summary: '' };
     }
 
     const timeoutMs = context.config.read().get(CONFIG.REGEX_TIMEOUT);
     try {
-      // An operation of its own: the scan needs a signal that dies with the
-      // extension, and an RPC handler is not a command so nothing hands it one.
-      const { matches, truncated } = await context.operations.run('regexTester.test', (operation) =>
-        context.client.run(
-          { pattern, flags, input, limit: REGEX_MATCH_LIMIT },
-          timeoutMs,
-          operation.signal
-        )
+      const { matches, truncated } = await context.client.run(
+        { pattern, flags, input, limit: REGEX_MATCH_LIMIT },
+        timeoutMs,
+        operation.signal
       );
       return { matches, truncated, summary: summarise(context, matches.length, truncated) };
     } catch (error) {
+      if (operation.signal.aborted) {
+        // The panel was closed, which is not a failure of the pattern.
+        throw error;
+      }
       if (error instanceof RegexTimeoutError) {
         void warnAboutTimeout(context, timeoutMs);
         return { matches: [], truncated: false, summary: '', error: error.message };

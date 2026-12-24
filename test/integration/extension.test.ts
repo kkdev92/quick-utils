@@ -77,11 +77,6 @@ beforeAll(async () => {
     loadable._load = original;
   };
 
-  // The kit's mock of VS Code does not have this event.
-  Object.assign(vscodeMock.workspace, {
-    onDidChangeWorkspaceFolders: vi.fn(() => ({ dispose: vi.fn() })),
-  });
-
   extension = require(bundlePath) as ExtensionModule;
 
   // VS Code knows an extension by the publisher and the name in its manifest.

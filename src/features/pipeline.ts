@@ -46,7 +46,6 @@ export async function runPipeline(
   }
 
   const stages = picked
-    .filter((entry): entry is Extract<typeof entry, { value: string }> => 'value' in entry)
     .map((entry) => context.registry.get(entry.value))
     .filter((transform): transform is TransformDescriptor => transform !== undefined);
 

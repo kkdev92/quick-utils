@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Going back a step in **Insert Password…**, **Insert Date / Time…** and
+  **Replace by Pattern…** keeps what you entered, in that step and in the ones
+  after it. A step that you came back to had its default again.
+- Updated `@kkdev92/vscode-ext-kit` from 7.9.0 to 7.10.0. The production
+  extension bundle grows from 203,203 to 207,945 bytes. Building the previous
+  source with the new dependency accounts for 4,403 bytes, and the extension
+  changes add 339 bytes. The webview scripts and the worker are byte-for-byte
+  unchanged.
+
+### Fixed
+
+- Closing the Regex Tester stops the pattern that is running. It ran on until
+  the time limit, and the message that it was abandoned came after the panel was
+  closed.
+- A pattern in the Regex Tester that is not valid, as while you type it, or that
+  runs into the time limit no longer writes an error to the log. The tester says
+  what is wrong, as before.
+
 ## [0.11.0] - 2026-12-24
 
 **Quick Utils runs in the Agents window of VS Code.** The commands work on what
