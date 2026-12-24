@@ -64,31 +64,34 @@ interface EditorSubject {
 /** At most one tester panel exists; a second invocation reveals the first. */
 let current: { panel: TesterPanel; useSelection(selection: EditorSubject): void } | undefined;
 
+/** What a subject is read from: a document, and what is selected in its editor. */
+type SourceEditor = Pick<ActiveEditor, 'document' | 'selections'>;
+
+/** The text that is selected in the editor, or all of it when none is. */
 function editorSubject(
   context: TesterServices,
-  editor: ActiveEditor,
-  selection: string
+  { document, selections: [selection] }: SourceEditor
 ): EditorSubject {
-  const location = editor.location();
-  const start = editor.selections[0]?.start;
+  const uri = document.isUntitled ? undefined : document.uri;
+  const selected = selection === undefined ? '' : document.text(selection);
+  const start = selected.length > 0 ? selection?.start : undefined;
   return {
     subject: {
-      name: location?.uri.path.split('/').pop() ?? context.l10n.t('editor'),
-      text: selection || editor.text(),
+      name: uri?.path.split('/').pop() ?? context.l10n.t('editor'),
+      text: selected || document.text(),
     },
-    uri: location === undefined ? undefined : vscode.Uri.parse(location.uri.toString()),
-    offset: selection.length > 0 && start !== undefined ? (editor.offsetsAt([start])[0] ?? 0) : 0,
+    uri: uri === undefined ? undefined : vscode.Uri.parse(uri.toString()),
+    offset: start === undefined ? 0 : (document.offsetsAt([start])[0] ?? 0),
   };
 }
 
 /** Captures the selection before revealing the tester changes focus. */
 export async function testSelection(context: TesterServices, editor: ActiveEditor): Promise<void> {
-  const selection = editor.selectedText();
-  if (selection.length === 0) {
+  if (editor.selectedText().length === 0) {
     context.notify.info(context.l10n.t('Select some text first.'), { wait: false });
     return;
   }
-  await openRegexTester(context, editorSubject(context, editor, selection));
+  await openRegexTester(context, editorSubject(context, editor));
 }
 
 /** Opens the tester, or reveals it if already open. */
@@ -193,6 +196,33 @@ export async function initialiseRegexTester(
     void deliverSelection();
   }
 
+  // The buttons of the tester give it the focus, and while a panel has it VS Code
+  // counts no editor as the active one. So the last one that was is kept.
+  let lastEditor: ActiveEditor | undefined;
+  function keepEditor(editor: ActiveEditor | undefined): void {
+    // The Output panel counts as an editor too, and is not what the button means.
+    // A log that was opened in an editor is: that one has a column.
+    const inPanel =
+      editor?.document.uri.scheme === 'output' &&
+      vscode.window.activeTextEditor?.viewColumn === undefined;
+    if (editor !== undefined && !inPanel) {
+      lastEditor = editor;
+    }
+  }
+  keepEditor(context.editors.active);
+  const editorChanges = context.editors.onDidChangeActive(keepEditor);
+
+  function sourceEditor(): SourceEditor | undefined {
+    if (lastEditor !== undefined && !lastEditor.document.isClosed) {
+      return lastEditor;
+    }
+    // A tester that came back with its window has not seen one yet. The editors
+    // that are not in a column belong to something else, such as a panel.
+    const shown = vscode.window.visibleTextEditors.find((editor) => editor.viewColumn !== undefined);
+    const document = shown && context.editors.document(shown.document.uri);
+    return document && { document, selections: shown.selections };
+  }
+
   current = { panel, useSelection };
   if (selection !== undefined) {
     useSelection(selection);
@@ -236,6 +266,7 @@ export async function initialiseRegexTester(
 
   panel.onDidDispose(() => {
     ++sourceRequest;
+    editorChanges.dispose();
     setSource();
     if (current?.panel === panel) {
       current = undefined;
@@ -282,13 +313,11 @@ export async function initialiseRegexTester(
 
   panel.rpc.onRequest('loadFromEditor', () => {
     ++sourceRequest;
-    // The tester itself is not a text editor, so the active editor already
-    // points at the document beside it.
-    const source = context.editors.active;
+    const source = sourceEditor();
     if (source === undefined) {
       return null;
     }
-    const selected = editorSubject(context, source, source.selectedText());
+    const selected = editorSubject(context, source);
     setSource(selected.uri, undefined, selected.offset);
     return selected.subject;
   });

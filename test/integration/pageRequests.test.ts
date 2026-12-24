@@ -7,6 +7,7 @@
  */
 
 import { join } from 'node:path';
+import * as vscode from 'vscode';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createMockLogger, createTestHost, type TestHost } from '@kkdev92/vscode-ext-kit/testing';
@@ -104,6 +105,75 @@ describe('the Regex Tester', () => {
     expect(await ask(await panel(), method, params)).toMatchObject({ ok: false });
     expect(runs).toHaveLength(0);
     expect(refused()).toBe(1);
+  });
+
+  // The focus is in the tester whenever one of its buttons is pressed, and VS
+  // Code counts no editor as the active one while a panel has it.
+  describe('From editor', () => {
+    const at = (start: number, end: number) => [
+      { start: { line: 0, character: start }, end: { line: 0, character: end } },
+    ];
+    const fromEditor = (page: Page) => {
+      host.editors._focus(undefined);
+      return ask(page, 'loadFromEditor', null);
+    };
+    afterEach(() => {
+      vi.mocked(vscode.window).activeTextEditor = undefined;
+      vi.mocked(vscode.window).visibleTextEditors = [];
+    });
+
+    it('takes the selection of the editor that you were last in', async () => {
+      host.editors._open({ uri: 'file:/repo/left.txt', text: 'left' });
+      host.editors._open({ uri: 'file:/repo/right.txt', text: 'the right one', selections: at(4, 9) });
+      const answer = await fromEditor(await open());
+      expect(answer).toMatchObject({ ok: true, result: { name: 'right.txt', text: 'right' } });
+    });
+
+    it('follows you to another editor, but not into the Output panel', async () => {
+      host.editors._open({ uri: 'file:/repo/first.txt', text: 'first' });
+      const panel = await open();
+      host.editors._open({ uri: 'file:/repo/next.txt', text: 'next' });
+      // It stays the active one when the focus goes from it to the tester.
+      host.editors._open({ uri: 'output:quick-utils', text: 'a line of the log' });
+      const answer = await ask(panel, 'loadFromEditor', null);
+      expect(answer).toMatchObject({ ok: true, result: { name: 'next.txt', text: 'next' } });
+    });
+
+    it('takes a log of the Output panel that you opened in an editor', async () => {
+      host.editors._open({ uri: 'file:/repo/first.txt', text: 'first' });
+      const panel = await open();
+      vi.mocked(vscode.window).activeTextEditor = { viewColumn: 1 } as vscode.TextEditor;
+      host.editors._open({ uri: 'output:tasks', text: 'a line of the log' });
+      const answer = await fromEditor(panel);
+      expect(answer).toMatchObject({ ok: true, result: { name: 'tasks', text: 'a line of the log' } });
+    });
+
+    it('takes an editor that shows when you were in none, as after the window was reloaded', async () => {
+      const panel = await restore();
+      const shown = (uri: string, text: string, viewColumn: number | undefined) => {
+        host.editors._open({ uri, text, show: false });
+        return { document: { uri: vscode.Uri.parse(uri) }, selections: at(0, 6), viewColumn };
+      };
+      vi.mocked(vscode.window).visibleTextEditors = [
+        shown('output:quick-utils', 'a line of the log', undefined),
+        shown('file:///repo/beside.txt', 'beside the tester', 1),
+      ] as unknown as vscode.TextEditor[];
+      const answer = await fromEditor(panel);
+      expect(answer).toMatchObject({ ok: true, result: { name: 'beside.txt', text: 'beside' } });
+    });
+
+    it('takes all of a document that was never saved, which has no name of its own', async () => {
+      host.editors._open({ uri: 'untitled:Untitled-1', text: 'a draft' });
+      const answer = await fromEditor(await open());
+      expect(answer).toMatchObject({ ok: true, result: { name: 'editor', text: 'a draft' } });
+    });
+
+    it('leaves the subject alone once the document is closed', async () => {
+      host.editors._open({ uri: 'file:/repo/closed.txt', text: 'closed' });
+      const panel = await open();
+      host.editors._close('file:/repo/closed.txt');
+      expect(await fromEditor(panel)).toMatchObject({ ok: true, result: null });
+    });
   });
 
   it('stops the pattern that runs when the panel is closed, and reports nothing', async () => {
