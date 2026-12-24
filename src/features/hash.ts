@@ -407,7 +407,11 @@ async function addSecret(
   // 64-character hex secret is 32 bytes, and seeing "64 bytes" means it was
   // read as text.
   const size = unwrap(mapResult(result, (bytes) => bytes.byteLength));
-  context.announce(`$(lock) ${context.l10n.t('Secret stored ({0} bytes)', String(size))}`, 2500);
+  const stored = context.l10n.plural(size, {
+    one: context.l10n.t('Secret stored ({count} byte)'),
+    other: context.l10n.t('Secret stored ({count} bytes)'),
+  });
+  context.announce(`$(lock) ${stored}`, 2500);
 
   return { name: name.trim(), key: result.value };
 }

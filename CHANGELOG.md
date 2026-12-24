@@ -20,15 +20,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - Updated `@kkdev92/vscode-ext-kit` from 7.7.0 to 7.9.0. The production
-  extension bundle grows from 195,081 to 202,795 bytes. Building the previous
+  extension bundle grows from 195,081 to 203,203 bytes. Building the previous
   source with the new dependency accounts for 7,202 bytes, and the extension
-  changes add 512 bytes. The webview scripts grow by 70 bytes (Regex Tester) and
+  changes add 920 bytes. The webview scripts grow by 70 bytes (Regex Tester) and
   68 bytes (Scratchpad). The worker is byte-for-byte unchanged.
 
 ### Fixed
 
 - **Report State** and **Collect Diagnostics to Output** give the version of
   Quick Utils. Since 0.3.0 they gave `unknown`.
+- Counts of one are singular in English. The snippets, **Insert Lorem Ipsum…**
+  and the tooltip of the selection said `1 snippets loaded`, `1 paragraphs` and
+  `1 words · 1 lines`, for example.
 
 ## [0.10.1] - 2026-12-23
 
