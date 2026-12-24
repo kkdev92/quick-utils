@@ -86,7 +86,7 @@ const DONE: Record<string, { says: string[]; run: () => Promise<unknown> }> = {
     },
   },
   'reloading the snippets': {
-    says: ['$(check) 1 snippets loaded'],
+    says: ['$(check) 1 snippet loaded'],
     run: () => {
       snippetsIn('workspace');
       return host.commands.execute(COMMANDS.RELOAD_PRESETS);

@@ -206,7 +206,10 @@ export async function insertLorem(
   const picked = await context.ask.one(
     [1, 2, 3, 5, 10].map((count) =>
       toPickItem(count, {
-        label: context.l10n.t('{0} paragraphs', String(count)),
+        label: context.l10n.plural(count, {
+          one: context.l10n.t('{count} paragraph'),
+          other: context.l10n.t('{count} paragraphs'),
+        }),
         icon: 'note',
       })
     ),

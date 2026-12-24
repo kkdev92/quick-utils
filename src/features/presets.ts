@@ -232,8 +232,9 @@ export async function reloadPresets(context: PresetContext): Promise<void> {
     context.notify.info(context.l10n.t('No {0} in this workspace.', PRESET_FILE), { wait: false });
     return;
   }
-  context.announce(
-    `$(check) ${context.l10n.t('{0} snippets loaded', String(presets.length))}`,
-    2000
-  );
+  const loaded = context.l10n.plural(presets.length, {
+    one: context.l10n.t('{count} snippet loaded'),
+    other: context.l10n.t('{count} snippets loaded'),
+  });
+  context.announce(`$(check) ${loaded}`, 2000);
 }

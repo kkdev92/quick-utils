@@ -70,7 +70,12 @@ export async function watchFiles(
 
       watcher.onDidChange((events) => {
         changes += events.length;
-        progress.report({ message: context.l10n.t('{0} changes', String(changes)) });
+        progress.report({
+          message: context.l10n.plural(changes, {
+            one: context.l10n.t('{count} change'),
+            other: context.l10n.t('{count} changes'),
+          }),
+        });
         context.logger.debug('watched batch', { pattern, batch: events.length, total: changes });
       });
 
@@ -87,8 +92,9 @@ export async function watchFiles(
     }
   );
 
-  context.announce(
-    `$(eye) ${context.l10n.t('Stopped watching after {0} changes', String(changes))}`,
-    2500
-  );
+  const stopped = context.l10n.plural(changes, {
+    one: context.l10n.t('Stopped watching after {count} change'),
+    other: context.l10n.t('Stopped watching after {count} changes'),
+  });
+  context.announce(`$(eye) ${stopped}`, 2500);
 }

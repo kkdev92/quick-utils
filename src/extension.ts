@@ -42,7 +42,7 @@ import { createQuickUtilsApi } from './core/api';
 import { KIT_VERSION } from './core/build';
 import * as Cmd from './core/commands';
 import { EditorSettings, Settings, resolveJsonIndent } from './core/config';
-import { CONFIG, EXTENSION_ID, EXTENSION_NAME, PUBLISHER, REGEX_TESTER_VIEW_TYPE, VIEWS } from './core/constants';
+import { CONFIG, EXTENSION_NAME, MARKETPLACE_ID, REGEX_TESTER_VIEW_TYPE, VIEWS } from './core/constants';
 import { AppLog } from './core/logging';
 import { uses, type TesterServices } from './core/services';
 import {
@@ -141,7 +141,7 @@ const PresetReload: ServiceToken<() => Promise<void>> =
  * host owns that, and a module declaration never sees one.
  */
 function extensionVersion(): string {
-  const packaged = vscode.extensions.getExtension(`${PUBLISHER}.${EXTENSION_ID}`);
+  const packaged = vscode.extensions.getExtension(MARKETPLACE_ID);
   return (packaged?.packageJSON as { version?: string } | undefined)?.version ?? 'unknown';
 }
 

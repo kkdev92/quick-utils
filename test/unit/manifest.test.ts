@@ -20,6 +20,7 @@ import {
   COMMANDS,
   EXTENSION_ID,
   HAS_HISTORY,
+  MARKETPLACE_ID,
   REGEX_TESTER_VIEW_TYPE,
   TIMELINE,
   VIEWS,
@@ -27,6 +28,7 @@ import {
 
 interface Manifest {
   name: string;
+  publisher: string;
   activationEvents: string[];
   capabilities: Record<string, unknown>;
   contributes: {
@@ -46,6 +48,11 @@ const nlsEnglish = JSON.parse(
 ) as Record<string, string>;
 
 const declaredCommands = new Set(manifest.contributes.commands.map((entry) => entry.command));
+
+// VS Code finds no extension under another identifier, and the state report has no version.
+it('identifies the extension as the manifest does', () => {
+  expect(MARKETPLACE_ID).toBe(`${manifest.publisher}.${manifest.name}`);
+});
 
 it('shows the Clear History toolbar action only for nonempty History', () => {
   const clear = manifest.contributes.menus['view/title']?.find(

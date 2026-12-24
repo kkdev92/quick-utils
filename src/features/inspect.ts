@@ -187,9 +187,11 @@ function updateJsonStatus(context: InspectContext, editor: ActiveEditor | undefi
     JSON.parse(text);
     context.jsonStatus.update(context.l10n.t('$(check) Valid JSON'), {
       severity: 'info',
-      detail: context.l10n.t(
-        '{0} bytes',
-        context.l10n.number(Buffer.byteLength(text, 'utf8'))
+      detail: counted(
+        context.l10n,
+        Buffer.byteLength(text, 'utf8'),
+        context.l10n.t('byte'),
+        context.l10n.t('bytes')
       ),
     });
   } catch (error) {
@@ -204,11 +206,16 @@ function updateJsonStatus(context: InspectContext, editor: ActiveEditor | undefi
 /** One-line summary used as the status bar tooltip. */
 function describe(l10n: LocalizationService, stats: TextStats): string {
   return [
-    `${l10n.number(stats.graphemes)} ${l10n.t('characters')}`,
-    `${l10n.number(stats.words)} ${l10n.t('words')}`,
-    `${l10n.number(stats.lines)} ${l10n.t('lines')}`,
-    `${l10n.number(stats.bytes)} ${l10n.t('bytes')}`,
+    counted(l10n, stats.graphemes, l10n.t('character'), l10n.t('characters')),
+    counted(l10n, stats.words, l10n.t('word'), l10n.t('words')),
+    counted(l10n, stats.lines, l10n.t('line'), l10n.t('lines')),
+    counted(l10n, stats.bytes, l10n.t('byte'), l10n.t('bytes')),
   ].join(' · ');
+}
+
+/** A number and its noun, in the form the display language has for that number. */
+function counted(l10n: LocalizationService, count: number, one: string, other: string): string {
+  return `${l10n.number(count)} ${l10n.plural(count, { one, other })}`;
 }
 
 /**

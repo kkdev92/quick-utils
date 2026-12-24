@@ -130,6 +130,21 @@ const cases: readonly Case[] = [
   },
 
   {
+    name: 'the state report names the version that VS Code has installed',
+    run: async () => {
+      await vscode.commands.executeCommand(COMMANDS.REPORT_STATE);
+      const installed = vscode.extensions.getExtension(EXTENSION_ID)?.packageJSON as {
+        version: string;
+      };
+      const row = vscode.window.activeTextEditor?.document
+        .getText()
+        .split('\n')
+        .find((line) => line.startsWith('| Extension |'));
+      assert.equal(row, `| Extension | ${installed.version} |`);
+    },
+  },
+
+  {
     name: 'registers every command in the manifest',
     run: async () => {
       const registered = new Set(await vscode.commands.getCommands(true));
