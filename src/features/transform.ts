@@ -8,7 +8,6 @@
  * rest not.
  */
 
-import type * as vscode from 'vscode';
 import {
   plainText,
   toPickItem,
@@ -18,6 +17,7 @@ import {
   type ClipboardService,
   type LocalizationService,
   type PickItem,
+  type PickSeparator,
   type StatusBarService,
   type TypedStorage,
 } from '@kkdev92/vscode-ext-kit';
@@ -53,21 +53,18 @@ const GROUP_LABELS: Record<TransformKind, string> = {
 
 const GROUP_ORDER: readonly TransformKind[] = ['case', 'codec', 'lines', 'json'];
 
-/** A picker entry: either a selectable transform or a group heading. */
-export type TransformPickEntry = PickItem<string> | vscode.QuickPickItem;
-
 /** Builds the grouped picker list. Separators keep the filter box matching on names alone. */
 export function buildPickEntries(
   l10n: LocalizationService,
   registry: TransformRegistry
-): TransformPickEntry[] {
-  const entries: TransformPickEntry[] = [];
+): (PickItem<string> | PickSeparator)[] {
+  const entries: (PickItem<string> | PickSeparator)[] = [];
   for (const kind of GROUP_ORDER) {
     const inGroup = registry.all.filter((transform) => transform.kind === kind);
     if (inGroup.length === 0) {
       continue;
     }
-    entries.push(toPickSeparator(l10n.t(GROUP_LABELS[kind])) as TransformPickEntry);
+    entries.push(toPickSeparator(l10n.t(GROUP_LABELS[kind])));
     for (const transform of inGroup) {
       entries.push(
         toPickItem(transform.id, { label: l10n.t(transform.label), icon: transform.icon })
@@ -86,7 +83,7 @@ export async function pickAndTransform(
   const picked = await context.ask.one(buildPickEntries(context.l10n, context.registry), {
     placeHolder: context.l10n.t('Select a transform'),
   });
-  if (picked === undefined || !('value' in picked)) {
+  if (picked === undefined) {
     return;
   }
 
@@ -289,7 +286,7 @@ export async function transformClipboard(
   const picked = await context.ask.one(buildPickEntries(context.l10n, context.registry), {
     placeHolder: context.l10n.t('Transform the clipboard contents'),
   });
-  if (picked === undefined || !('value' in picked)) {
+  if (picked === undefined) {
     return;
   }
 

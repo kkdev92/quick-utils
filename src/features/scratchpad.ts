@@ -13,15 +13,19 @@
 import * as vscode from 'vscode';
 import {
   createWebviewHtml,
+  defineWebviewProtocol,
+  defineWebviewView,
   escapeHtml,
   generateCSP,
   generateNonce,
+  s,
   type EditorService,
   type LocalizationService,
   type Logger,
   type ManagedWebview,
 } from '@kkdev92/vscode-ext-kit';
 
+import { VIEWS } from '../core/constants';
 import type { TransformRegistry } from '../core/transforms';
 import type { TransformKind } from '../core/types';
 // The RPC contract lives in a vscode-free module so the page script bundle is
@@ -37,6 +41,19 @@ const GROUP_LABELS: Record<TransformKind, string> = {
 };
 
 const GROUP_ORDER: readonly TransformKind[] = ['case', 'codec', 'lines', 'json'];
+
+/** The view, whose page is held to the messages it may send. */
+export const ScratchpadView = defineWebviewView({
+  id: VIEWS.SCRATCHPAD,
+  enableScripts: true,
+  protocol: defineWebviewProtocol<ScratchpadSchema>({
+    hostRequests: {
+      transform: s.object({ id: s.string(), input: s.string() }),
+      copy: s.object({ text: s.string() }),
+      insert: s.object({ text: s.string() }),
+    },
+  }),
+});
 
 /** Collaborators the scratchpad needs. */
 export interface ScratchpadContext {

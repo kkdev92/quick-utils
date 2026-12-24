@@ -126,7 +126,7 @@ export async function editRecipe(context: Context, editor: ActiveEditor, signal:
       const picked = await ask.one(buildPickEntries(l10n, registry), {
         placeHolder: l10n.t('Select a transform'),
       });
-      if (picked && 'value' in picked) {
+      if (picked) {
         steps = [...steps, { id: picked.value, enabled: true }];
       }
     } else if (action === 'save') {

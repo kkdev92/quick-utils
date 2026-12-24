@@ -98,12 +98,18 @@ import {
   reloadPresets,
   type PresetContext,
 } from './features/presets';
-import { disposeRegexTester, initialiseRegexTester, openRegexTester, testSelection } from './features/regexTester';
+import {
+  RegexTesterProtocol,
+  disposeRegexTester,
+  initialiseRegexTester,
+  openRegexTester,
+  testSelection,
+} from './features/regexTester';
 import {
   extractMatches,
   replaceByPattern,
 } from './features/replaceMatches';
-import { resolveScratchpad } from './features/scratchpad';
+import { ScratchpadView, resolveScratchpad } from './features/scratchpad';
 import { registerOperationTimeline } from './features/timeline';
 import { createToolsDragAndDrop, ToolsTreeProvider } from './features/tools';
 import {
@@ -259,17 +265,16 @@ const quickUtils = defineModule('quickUtils', { uses, compatibility: ModuleCompa
     }),
   });
 
-  module.webviews.addView({
-    id: VIEWS.SCRATCHPAD,
+  module.webviews.addView(ScratchpadView, {
     inject: { registry: Registry },
     resolve: (view, { registry, logger, l10n, editors }) => {
       resolveScratchpad({ logger, registry, l10n, editors }, view);
     },
-    options: { enableScripts: true },
   });
 
   module.webviews.restorePanel({
     viewType: REGEX_TESTER_VIEW_TYPE,
+    protocol: RegexTesterProtocol,
     inject: {
       client: Regex,
       webviews: Webviews,

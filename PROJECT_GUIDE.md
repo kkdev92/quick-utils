@@ -276,8 +276,12 @@ the editor.
 ### The Regex Tester webview
 
 - The webview's page script does not evaluate the pattern. It sends pattern,
-  flags and subject to the extension host over a typed RPC channel; the host
-  validates the payload against a schema before passing it to the worker.
+  flags and subject to the extension host over a typed RPC channel.
+- The host checks each request of the page against a schema, and one that does
+  not match reaches no handler. The length of the pattern and the flags are
+  checked before the pattern goes to the worker. The requests of the
+  Scratchpad's page are checked against a schema too.
+- Closing the panel stops the pattern that is running.
 - The webview has `enableScripts: true` and a generated Content Security Policy
   with a per-load nonce; it has no file system access, and `retainContextWhenHidden`
   is off.
