@@ -9,9 +9,16 @@ on:
 permissions:
   contents: read
 
+# A new push to a pull request cancels the run of the push before it. A run
+# on main is in a group of its own, so every merge keeps its result.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
 jobs:
   lint:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -40,8 +47,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -62,9 +70,45 @@ jobs:
       - name: Integration tests
         run: npm run test:integration
 
+  # The same tests on a Mac, in a job of its own, because GitHub is often short
+  # of them: a job that gets none within 15 minutes is cancelled without having
+  # run. It takes an Intel one. Those are short less often than the ones with
+  # Apple silicon, and nothing in the extension depends on the processor.
+  #
+  # It runs for pull requests only. A branch has to be up to date before it is
+  # merged, so what a merge puts on main is what was tested here.
+  #
+  # It is not a required check, so that no merge waits for a Mac. Nothing in the
+  # extension is specific to macOS. Look at the result before a merge all the
+  # same.
+  test-macos:
+    name: test (macOS)
+    if: github.event_name == 'pull_request'
+    needs: lint
+    runs-on: macos-15-intel
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24.x
+          check-latest: true
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Unit tests with coverage
+        run: npm run test:coverage
+
+      - name: Integration tests
+        run: npm run test:integration
+
   package:
-    needs: test
+    needs: lint
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
