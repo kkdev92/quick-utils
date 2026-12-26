@@ -380,9 +380,9 @@ threat model and for vulnerability reporting, see the
 - VS Code 1.146 or later
 - Windows, macOS or Linux, on x64 or ARM64
 
-CI runs the test suite on Windows, macOS and Linux (x64 on Windows and Linux,
-ARM64 on macOS). The extension is plain JavaScript, so other combinations are
-expected to work; please open an issue if one does not.
+CI runs the test suite on Windows, macOS and Linux, on x64. The extension is
+plain JavaScript, so it is expected to work on ARM64 as well; please open an
+issue if it does not.
 
 > The floor comes from `@kkdev92/vscode-ext-kit`, which raises its
 > `engines.vscode` when it starts using an API older VS Code versions lack.
