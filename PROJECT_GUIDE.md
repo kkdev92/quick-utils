@@ -1,10 +1,12 @@
 # Quick Utils project guide
 
-Start here before taking action in this project. Read the section for your task: [reporting a problem](#reporting-a-problem), [verifying a change](#verifying-a-change), [development instructions](#development-instructions), or [security and private reports](#security-and-private-reports). Consult this guide again if your task changes.
+Before taking action, read the section for your task. Return here if the task changes.
+
+[Report a problem](#reporting-a-problem) · [Develop](#development-instructions) · [Verify a change](#verifying-a-change) · [Edit documentation](#editing-documentation) · [Report privately](#security-and-private-reports)
 
 ## Reporting a problem
 
-Run **Quick Utils: Report State** from the Command Palette. It includes versions, settings and their sources. It lists stored secret names without their values. Review the output before sharing it. For a text transform, include the smallest non-sensitive selection; for a regex issue, include the pattern, flags and a sample input.
+Run **Quick Utils: Report State (for bug reports)** from the Command Palette. It includes versions, settings and their sources. It shows the stored secret count when available and omits secret names and values. Review the output before sharing it. For a text transform, include the smallest non-sensitive selection; for a regex issue, include the pattern, flags and a sample input.
 
 For logs, set `quickUtils.logLevel` to `debug`, select Debug for the Quick Utils Output channel, and reproduce the problem. Share the relevant lines after checking them for sensitive input. Suggestions must work locally without network access.
 
@@ -21,9 +23,15 @@ Use the rows that apply to your change when preparing a merge candidate.
 | Extension logic | Run `npm run lint`, `npm run typecheck`, `npm test`, and `npm run test:coverage`. Include a regression case for changed behavior. |
 | Commands or visible strings | Run `npm run check:l10n`. Check the English and Japanese strings, including the manifest strings when affected. |
 | Bundle or dependencies | Run `npm run package` and `npm run verify:vsix`. Update third-party notices and bundled license files when a bundled dependency changes. |
-| User-visible behavior | Update the README and changelog where the documented behavior changes. |
+| User-visible behavior | Update the relevant [guide](docs/README.md), the changelog and any affected README example. |
 
 See the [shared contribution guidelines](https://github.com/kkdev92/.github/blob/main/CONTRIBUTING.md) for the two pull request options.
+
+## Editing documentation
+
+Use [sample text](sample.md) to check the selection, clipboard and multi-cursor paths. Put new transforms in the [transform guide](docs/transforms.md). Check the history and selection rules when changing how results are recorded.
+
+Keep the first working example in the README easy to find. Put detailed settings, edge cases and diagnostics in the relevant guide. When a page moves, check links from package descriptions and other guides as well as the README.
 
 ## Development instructions
 
@@ -241,20 +249,21 @@ State the limits up front, so the guarantees below are read for what they are:
   keychain (Keychain on macOS, Credential Vault on Windows, libsecret on Linux).
 - They are never written to `settings.json`, never to `globalState`, and never
   registered for Settings Sync.
-- **Quick Utils: Report State** lists the *names* of stored secrets and their
-  count. It does not read their values.
+- **Quick Utils: Report State (for bug reports)** shows a count of stored
+  secrets when available. It does not display their names or read their values.
 - A generated password is inserted into the document and nowhere else — in
   particular it is not recorded in the operation history, which persists across
   sessions.
 
 ### What the operation history holds
 
-The History view records which operation ran, when, and against which file's
-basename. It records the produced value only when that value is at most 256
-characters — a generated UUID or a digest, not a reformatted document. It is
-stored in `globalState` and deliberately **not** opted into Settings Sync,
-because it can contain fragments of whatever was being edited. **Quick Utils:
-Clear History** removes it.
+The History view displays the operation, timestamp and available file name.
+The stored entry can also contain the full document URI for Timeline lookups.
+Some commands retain results up to 256 UTF-16 code units, such as a single
+generated UUID or digest. Ordinary selection transforms omit output text.
+The log uses `globalState` across workspaces with Settings Sync disabled.
+Setting `quickUtils.historySize` to `0` stops new entries. **Quick Utils:
+Clear History** removes existing entries.
 
 ### Runaway computation is contained, not prevented
 
@@ -285,10 +294,9 @@ the editor.
 - The webview has `enableScripts: true` and a generated Content Security Policy
   with a per-load nonce; it has no file system access, and `retainContextWhenHidden`
   is off.
-- Subject text comes only from what the user chooses: text typed into the
-  tester, a file picked through the system open dialog, or the files matching a
-  glob the user enters (at most 50, `node_modules` excluded). What was chosen is
-  then watched so the subject stays current; nothing else on disk is touched.
+- The tester accepts typed text, a document or selection from the editor,
+  a chosen file or up to 50 files matching a glob (`node_modules` excluded).
+  The file and glob sources are watched for changes.
 - Matches are rendered into the DOM as text nodes and `<mark>` elements, not by
   assembling an HTML string, so subject text cannot become markup.
 
