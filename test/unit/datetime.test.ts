@@ -100,5 +100,8 @@ describe('unix timestamps', () => {
 
   it('rejects a value beyond safe integer precision', () => {
     expect(() => parseUnixTimestamp('9'.repeat(20))).toThrow(/too large/);
+    // An integer that a number can hold, but no date.
+    expect(() => parseUnixTimestamp('8640000000000001')).toThrow(/too large/);
+    expect(parseUnixTimestamp('8640000000000000').getUTCFullYear()).toBe(275760);
   });
 });

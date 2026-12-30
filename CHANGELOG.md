@@ -34,6 +34,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   time limit of every earlier one.
 - A pattern runs at once after the worker that runs the patterns has crashed. The
   first one after that was reported as too slow.
+- **Format JSON** and **Minify JSON** keep the keys in the order of the text. Keys
+  that are whole numbers moved to the front, also after **Sort JSON Keys**, which
+  puts `"10"` before `"2"`.
+- The JSON transforms keep a key that an object has twice. Only the last value was
+  left.
+- The JSON transforms keep the line break at the end of a file. Decoding a
+  selected line keeps the one at its end, instead of joining the next line to the
+  result.
+- With nothing selected, the cursor stays where it is if a transform fails or you
+  cancel a recipe. The word or the whole document stayed selected, so that the
+  next key replaced it.
+- `camelCase` and the other styles that join words convert each selected line on
+  its own. They made one name of all the lines.
+- **Base64 Decode** accepts a value that is broken into lines, as the `base64`
+  command and email write it.
+- **HTML Unescape** reads `&#128;` to `&#159;` as HTML does, so `&#147;` is `“`.
+  It leaves text alone that is no reference to a character it knows, such as
+  `&Lt;` and `&#1a;`. `&constructor;` became the source of a function.
+- **Convert Unix Timestamp…** says that a number is too large to be a timestamp. It
+  failed with `Invalid time value`.
+- **Trim Trailing Whitespace** and the case styles no longer take minutes for a
+  line with a very long run of spaces or capitals.
 
 ## [0.11.1] - 2026-12-25
 

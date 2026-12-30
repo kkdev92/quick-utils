@@ -43,6 +43,9 @@ const BASE64_URL = /^[A-Za-z0-9_-]*$/;
  *    is re-encoded and compared; a mismatch means `toString('utf8')`
  *    substituted U+FFFD for invalid sequences
  *
+ * Line breaks are left out first: the `base64` command, email and PEM files
+ * break a long value into lines.
+ *
  * Padding is not required to be correct — it is stripped before the length
  * check — because plenty of encoders omit it entirely, and rejecting
  * `aGVsbG8` while accepting `aGVsbG8=` would be a surprising place to be
@@ -51,7 +54,10 @@ const BASE64_URL = /^[A-Za-z0-9_-]*$/;
  * @throws {DecodeError} If any stage fails.
  */
 export function base64Decode(input: string): string {
-  const trimmed = input.trim();
+  const trimmed = input
+    .split('\n')
+    .map((line) => line.trim())
+    .join('');
   if (trimmed.length === 0) {
     throw new DecodeError('Input is empty.');
   }
@@ -116,11 +122,24 @@ const HTML_NAMED_ENTITIES: Record<string, string> = {
   gt: '>',
   quot: '"',
   apos: "'",
+  // HTML has these four in capitals too. Other than that, a name with other
+  // letters is another character (`&Lt;` is ≪) or none.
+  AMP: '&',
+  LT: '<',
+  GT: '>',
+  QUOT: '"',
   // U+00A0, not a plain space: unescaping should recover the character the
   // reference stood for, and collapsing it to U+0020 would quietly change how
   // the text wraps.
   nbsp: ' ',
 };
+
+/**
+ * What `&#128;` to `&#159;` stand for. The code points are control characters,
+ * but pages use the numbers for the characters of Windows-1252, and the HTML
+ * standard reads them that way ("numeric character reference end state").
+ */
+const WINDOWS_1252 = '€\x81‚ƒ„…†‡ˆ‰Š‹Œ\x8dŽ\x8f\x90‘’“”•–—˜™š›œ\x9džŸ';
 
 /**
  * Reverses {@link htmlEscape}, plus numeric character references.
@@ -131,21 +150,23 @@ const HTML_NAMED_ENTITIES: Record<string, string> = {
  * dropped, so nothing is silently lost.
  */
 export function htmlUnescape(input: string): string {
-  return input.replace(/&(#x?[0-9a-fA-F]+|[a-zA-Z]+);/g, (entity, body: string) => {
-    if (body.startsWith('#')) {
-      const isHex = body[1] === 'x' || body[1] === 'X';
-      const codePoint = Number.parseInt(isHex ? body.slice(2) : body.slice(1), isHex ? 16 : 10);
-      // Surrogates and out-of-range values have no scalar value to produce.
-      if (!Number.isInteger(codePoint) || codePoint > 0x10ffff) {
+  return input.replace(
+    /&(?:#[xX]([0-9a-fA-F]+)|#([0-9]+)|([a-zA-Z]+));/g,
+    (entity, hex: string | undefined, decimal: string | undefined, name: string | undefined) => {
+      if (name !== undefined) {
+        return Object.hasOwn(HTML_NAMED_ENTITIES, name)
+          ? (HTML_NAMED_ENTITIES[name] as string)
+          : entity;
+      }
+      const codePoint =
+        hex === undefined ? Number.parseInt(decimal ?? '', 10) : Number.parseInt(hex, 16);
+      // Zero, surrogates and out-of-range values have no character to produce.
+      if (codePoint === 0 || codePoint > 0x10ffff || (codePoint >= 0xd800 && codePoint <= 0xdfff)) {
         return entity;
       }
-      if (codePoint >= 0xd800 && codePoint <= 0xdfff) {
-        return entity;
-      }
-      return String.fromCodePoint(codePoint);
+      return WINDOWS_1252[codePoint - 0x80] ?? String.fromCodePoint(codePoint);
     }
-    return HTML_NAMED_ENTITIES[body.toLowerCase()] ?? entity;
-  });
+  );
 }
 
 /** Encodes UTF-8 text as lowercase hexadecimal. */

@@ -18,6 +18,11 @@ uses its first step to determine the initial scope.
 | **Lines** | Sort (A→Z, Z→A, numeric), remove duplicates, reverse, trim trailing whitespace, remove blank lines |
 | **JSON** | Format, minify, sort keys recursively |
 
+A case style that joins words converts each line on its own, so a list of names
+stays a list. The JSON operations keep every number, key and value as it is
+written, also a key that is there twice. A line break at the end of the text
+stays there, unless you encode the text.
+
 The eight case styles and the common encoders also have commands of their own,
 so they can be bound to keys. **Quick Utils: Transform Clipboard…** applies any
 transform to the clipboard instead of the document, and **Run Transform

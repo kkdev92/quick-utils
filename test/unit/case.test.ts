@@ -13,7 +13,34 @@ import {
   toUpperCase,
 } from '../../src/lib/case';
 
+describe('several lines', () => {
+  it('converts each line on its own', () => {
+    expect(convertCase('snake', 'firstName\nlastName\n')).toBe('first_name\nlast_name\n');
+    expect(convertCase('camel', 'first name\r\n\r\nlast name')).toBe('firstName\r\n\r\nlastName');
+  });
+
+  it('keeps the indentation of a line', () => {
+    expect(convertCase('kebab', '  firstName\n\t\tlastName  ')).toBe('  first-name\n\t\tlast-name');
+  });
+
+  it('leaves a line without a word alone', () => {
+    expect(convertCase('snake', 'firstName\n---\n  \nlastName')).toBe('first_name\n---\n  \nlast_name');
+  });
+
+  it('still makes one name of the words in a line', () => {
+    expect(convertCase('camel', '  first   name  ')).toBe('firstName');
+    expect(convertCase('upper', 'a b\n c')).toBe('A B\n C');
+  });
+});
+
 describe('splitWords', () => {
+  it('takes a long run of capitals', () => {
+    const started = performance.now();
+    expect(splitWords('A'.repeat(100_000))).toHaveLength(1);
+    expect(splitWords(`${'A'.repeat(100_000)}b`)).toHaveLength(2);
+    expect(performance.now() - started).toBeLessThan(4000);
+  });
+
   it('splits on separators', () => {
     expect(splitWords('foo bar-baz_qux.quux/corge:grault\\garply')).toEqual([
       'foo',

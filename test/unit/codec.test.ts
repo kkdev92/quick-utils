@@ -38,6 +38,18 @@ describe('base64', () => {
     expect(base64Decode('  aGVsbG8=\n')).toBe('hello');
   });
 
+  it('decodes a value that is broken into lines', () => {
+    const text = 'a long value, as the base64 command and email write it '.repeat(4);
+    const lines = base64Encode(text).replace(/.{76}/g, '$&\r\n');
+    expect(lines).toContain('\r\n');
+    expect(base64Decode(lines)).toBe(text);
+    expect(base64Decode(lines.replaceAll('\r\n', '\n    '))).toBe(text);
+  });
+
+  it('does not take spaces inside a line for a line break', () => {
+    expect(() => base64Decode('aGVs bG8=')).toThrow(/outside the Base64 alphabet/);
+  });
+
   it('rejects empty input', () => {
     expect(() => base64Decode('   ')).toThrow(DecodeError);
   });
@@ -102,6 +114,47 @@ describe('html escaping', () => {
     expect(htmlUnescape('&hearts;')).toBe('&hearts;');
     expect(htmlUnescape('&#xD800;')).toBe('&#xD800;');
     expect(htmlUnescape('&#x110000;')).toBe('&#x110000;');
+  });
+});
+
+describe('html character references', () => {
+  it('takes a name as HTML spells it', () => {
+    expect(htmlUnescape('&AMP;&LT;&GT;&QUOT;')).toBe('&<>"');
+    // These are other characters in HTML (≪ and ≫), or none at all.
+    for (const text of ['&Lt;', '&Gt;', '&Amp;', '&Quot;', '&APOS;', '&NBSP;']) {
+      expect(htmlUnescape(text)).toBe(text);
+    }
+  });
+
+  it('leaves names alone that every object has', () => {
+    for (const text of ['&constructor;', '&toString;', '&valueOf;']) {
+      expect(htmlUnescape(text)).toBe(text);
+    }
+  });
+
+  it('takes hexadecimal digits only after an x', () => {
+    expect(htmlUnescape('&#X41;&#x41;')).toBe('AA');
+    for (const text of ['&#1a;', '&#x;', '&#;', '&#ff;']) {
+      expect(htmlUnescape(text)).toBe(text);
+    }
+  });
+
+  it('reads 128 to 159 as the characters of Windows-1252, as HTML does', () => {
+    expect(htmlUnescape('&#147;5&#150;6 &#128;&#148;&#133;')).toBe('“5–6 €”…');
+    expect(htmlUnescape('&#x80;&#x9f;&#x9F;')).toBe('€ŸŸ');
+    // The five numbers that Windows-1252 has no character for, and both neighbours.
+    for (const code of [0x7f, 0x81, 0x8d, 0x8f, 0x90, 0x9d, 0xa0]) {
+      expect(htmlUnescape(`&#${String(code)};`)).toBe(String.fromCodePoint(code));
+    }
+    // Every other one agrees with the decoder of the platform.
+    const decoder = new TextDecoder('windows-1252');
+    for (let code = 0x80; code <= 0x9f; code++) {
+      expect(htmlUnescape(`&#${String(code)};`)).toBe(decoder.decode(Uint8Array.of(code)));
+    }
+  });
+
+  it('leaves a zero alone, which stands for no character', () => {
+    expect(htmlUnescape('&#0;&#x0;')).toBe('&#0;&#x0;');
   });
 });
 

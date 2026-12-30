@@ -87,6 +87,13 @@ describe('line operations', () => {
     expect(trimLineEnds('  a  \n\tb\t\n')).toBe('  a\n\tb\n');
   });
 
+  it('trims a line with a long run of spaces inside', () => {
+    const line = `a${' '.repeat(200_000)}b`;
+    const started = performance.now();
+    expect(trimLineEnds(`${line} \t\n`)).toBe(`${line}\n`);
+    expect(performance.now() - started).toBeLessThan(4000);
+  });
+
   it('removes lines that are empty or whitespace only', () => {
     expect(removeBlankLines('a\n\n   \nb\n')).toBe('a\nb\n');
   });

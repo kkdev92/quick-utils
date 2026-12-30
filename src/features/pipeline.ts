@@ -17,7 +17,7 @@ import {
 
 import type { TransformDescriptor } from '../core/types';
 import { documentScope } from '../core/config';
-import { buildPickEntries, ensureSelection, fileField } from './transform';
+import { applyStep, buildPickEntries, ensureSelection, fileField } from './transform';
 import type { TransformContext } from './transform';
 import { captureEditTarget, warnTargetChanged } from './editTarget';
 
@@ -76,7 +76,8 @@ export async function applyPipeline(
   // switched between "the word under the cursor" and "the whole document"
   // between stages would be impossible to predict.
   const first = stages[0];
-  if (!first || !ensureSelection(editor, first.kind)) {
+  const restoreCursor = first && ensureSelection(editor, first.kind);
+  if (restoreCursor === undefined) {
     context.notify.error(context.l10n.t('Select some text first.'), { wait: false });
     return;
   }
@@ -84,7 +85,10 @@ export async function applyPipeline(
   const scope = documentScope(editor);
   const isCurrent = captureEditTarget(editor, 'all');
   let outputs = editor.selectedTexts();
+  // What the steps left out at the end of each text, to be put back there.
+  const lineBreaks = outputs.map(() => '');
   const sizeWarning = (): void => {
+    restoreCursor();
     context.notify.warn(
       context.l10n.t('Recipe size limit exceeded. Select less text or disable a step.'),
       { wait: false }
@@ -99,21 +103,23 @@ export async function applyPipeline(
     try {
       const next: string[] = [];
       let total = 0;
-      for (const text of outputs) {
-        const result = stage.apply(text, scope);
-        total += result.length;
+      for (const [position, text] of outputs.entries()) {
+        const { output, lineBreak } = applyStep(stage, text, scope);
+        total += output.length;
         if (preview && total > MAX_RECIPE_UNITS) {
           sizeWarning();
           return;
         }
-        next.push(result);
+        next.push(output);
+        lineBreaks[position] += lineBreak;
       }
       outputs = next;
       if (preview) {
         samples.push(context.l10n.t('{0}. {1}: {2}', String(index + 1),
-          context.l10n.t(stage.label), sample(outputs[0] ?? '')));
+          context.l10n.t(stage.label), sample((outputs[0] ?? '') + (lineBreaks[0] ?? ''))));
       }
     } catch (error) {
+      restoreCursor();
       const detail = error instanceof Error ? error.message : String(error);
       context.notify.error(
         plainText(
@@ -126,8 +132,11 @@ export async function applyPipeline(
     }
   }
 
+  outputs = outputs.map((output, position) => output + (lineBreaks[position] ?? ''));
+
   if (preview) {
     if (preview.signal.aborted) {
+      restoreCursor();
       return;
     }
     const answer = await context.notify.info(
@@ -143,6 +152,10 @@ export async function applyPipeline(
       }
     );
     if (answer !== 'apply' || preview.signal.aborted) {
+      // Not if the user has moved on to something else in the meantime.
+      if (isCurrent()) {
+        restoreCursor();
+      }
       return;
     }
   }
@@ -156,6 +169,7 @@ export async function applyPipeline(
   );
 
   if (!applied) {
+    restoreCursor();
     context.notify.error(context.l10n.t('The editor rejected the edit. The file may be read-only.'), { wait: false });
     return;
   }

@@ -152,8 +152,10 @@ export function parseUnixTimestamp(input: string): Date {
     throw new TimestampParseError('Input is not a whole number of seconds or milliseconds.');
   }
   const value = Number(trimmed);
-  if (!Number.isSafeInteger(value)) {
+  const date = new Date(trimmed.length <= 10 ? value * 1000 : value);
+  // A Date ends in the year 275760, before the integers do.
+  if (!Number.isSafeInteger(value) || Number.isNaN(date.getTime())) {
     throw new TimestampParseError('Input is too large to be a timestamp.');
   }
-  return new Date(trimmed.length <= 10 ? value * 1000 : value);
+  return date;
 }

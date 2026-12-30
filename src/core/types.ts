@@ -30,6 +30,11 @@ export interface TransformDescriptor {
   icon: string;
   /** Applies the transform. Throws for input it cannot handle; callers report that to the user. */
   apply: (input: string, scope?: SettingsScope) => string;
+  /**
+   * Set when the input is one value, such as JSON or something to decode. A
+   * line break after that value is not a part of it, so it stays in the text.
+   */
+  readsOneValue?: true;
   /** Command id, when this transform also has one of its own. */
   command?: string;
 }

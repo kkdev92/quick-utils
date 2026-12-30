@@ -18,6 +18,7 @@ import {
   type LocalizationService,
   type PickItem,
   type PickSeparator,
+  type SettingsScope,
   type StatusBarService,
   type TypedStorage,
 } from '@kkdev92/vscode-ext-kit';
@@ -122,43 +123,76 @@ export async function transformAgain(
   await applyTransform(context, editor, transform);
 }
 
+/** What a transform made of a text. */
+interface StepResult {
+  output: string;
+  /** The line break after the value that was read, which belongs after the output. */
+  lineBreak: string;
+}
+
+/**
+ * Applies one transform to a text.
+ *
+ * The parts are kept apart for a transform that follows. In "minify, then encode
+ * as Base64" the line break at the end of a file is not to be encoded.
+ */
+export function applyStep(
+  transform: TransformDescriptor,
+  input: string,
+  scope?: SettingsScope
+): StepResult {
+  const lineBreak =
+    transform.readsOneValue === true ? (/\r?\n$/.exec(input)?.[0] ?? '') : '';
+  return {
+    output: transform.apply(input.slice(0, input.length - lineBreak.length), scope),
+    lineBreak,
+  };
+}
+
 /**
  * Ensures there is something to transform, expanding an empty selection the
  * way the transform's own shape implies.
  *
- * @returns false when there is genuinely nothing to act on.
+ * @returns How to put the cursor back if nothing is changed after all, or
+ *   undefined when there is genuinely nothing to act on. A whole document that
+ *   stays selected after an error is replaced by the next key.
  */
-export function ensureSelection(editor: ActiveEditor, kind: TransformKind): boolean {
+export function ensureSelection(
+  editor: ActiveEditor,
+  kind: TransformKind
+): (() => void) | undefined {
   // `TextRange` is plain data, so "is this selection empty?" is spelled out
   // rather than asked of a vscode.Selection.
   const isEmpty = (range: (typeof editor.selections)[number]): boolean =>
     range.start.line === range.end.line && range.start.character === range.end.character;
   if (editor.selections.some((selection) => !isEmpty(selection))) {
-    return true;
+    return () => undefined;
   }
+  const cursor = editor.selections[0]?.start ?? { line: 0, character: 0 };
+  const restore = (): void => editor.moveCursor(cursor);
 
   // Line and JSON operations are document-shaped: with nothing selected, the
   // whole document is what the user means.
   if (kind === 'lines' || kind === 'json') {
     const text = editor.text();
     if (text.length === 0) {
-      return false;
+      return undefined;
     }
     editor.select(editor.rangeOfOffsets(0, text.length));
-    return true;
+    return restore;
   }
 
   // Case and codec operations are word-shaped: the word under the cursor is
   // what "camelCase this" means with nothing selected, falling back to the
   // line when the cursor sits on punctuation.
   if (editor.selectWord()) {
-    return true;
+    return restore;
   }
   if (editor.currentLine().trim().length === 0) {
-    return false;
+    return undefined;
   }
-  editor.selectLine(editor.selections[0]?.start.line ?? 0);
-  return true;
+  editor.selectLine(cursor.line);
+  return restore;
 }
 
 /** Applies `transform` to every selection and records the result. */
@@ -167,7 +201,8 @@ async function applyTransform(
   editor: ActiveEditor,
   transform: TransformDescriptor
 ): Promise<void> {
-  if (!ensureSelection(editor, transform.kind)) {
+  const restoreCursor = ensureSelection(editor, transform.kind);
+  if (restoreCursor === undefined) {
     context.notify.error(context.l10n.t('Select some text first.'), { wait: false });
     return;
   }
@@ -177,8 +212,12 @@ async function applyTransform(
   let outputs: string[];
   try {
     const scope = documentScope(editor);
-    outputs = inputs.map((input) => transform.apply(input, scope));
+    outputs = inputs.map((input) => {
+      const { output, lineBreak } = applyStep(transform, input, scope);
+      return output + lineBreak;
+    });
   } catch (error) {
+    restoreCursor();
     // The lib layer's messages are written for this moment ("Input decodes to
     // bytes that are not valid UTF-8 text"), so they are shown verbatim. The
     // JSON parser's repeats part of the input, which must not become a link.
@@ -198,6 +237,7 @@ async function applyTransform(
   );
 
   if (!applied) {
+    restoreCursor();
     context.notify.error(context.l10n.t('The editor rejected the edit. The file may be read-only.'), { wait: false });
     return;
   }
@@ -297,7 +337,8 @@ export async function transformClipboard(
 
   let output: string;
   try {
-    output = transform.apply(text);
+    const result = applyStep(transform, text);
+    output = result.output + result.lineBreak;
   } catch (error) {
     const detail = error instanceof Error ? error.message : String(error);
     context.notify.error(
