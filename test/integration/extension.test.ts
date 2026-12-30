@@ -28,6 +28,11 @@ import vscodeMock from '@kkdev92/vscode-ext-kit/testing/vitest';
 import type { QuickUtilsApi } from '../../src/core/api';
 import { COMMANDS } from '../../src/core/constants';
 
+// `activate()` runs once, in `beforeAll`, and the tests below read what it
+// asked of the mock. Vitest clears the history of every mock before each test
+// unless it is told not to, which would leave them an empty list to look at.
+vi.setConfig({ clearMocks: false });
+
 const bundlePath = join(__dirname, '../../dist/extension.js');
 const require = createRequire(import.meta.url);
 
