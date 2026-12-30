@@ -26,7 +26,12 @@ port.on('message', (request: RegexRequest) => {
   let response: RegexResponse;
   try {
     const regex = compileRegex(request.pattern, request.flags);
-    const { matches, truncated } = findMatches(regex, request.input, request.limit);
+    const { matches, truncated } = findMatches(
+      regex,
+      request.input,
+      request.limit,
+      request.within
+    );
     response = { id: request.id, ok: true, matches, truncated };
   } catch (error) {
     response = {

@@ -290,7 +290,7 @@ the editor.
   not match reaches no handler. The length of the pattern and the flags are
   checked before the pattern goes to the worker. The requests of the
   Scratchpad's page are checked against a schema too.
-- Closing the panel stops the pattern that is running.
+- Closing the panel, or changing what to run, stops the pattern that is running.
 - The webview has `enableScripts: true` and a generated Content Security Policy
   with a per-load nonce; it has no file system access, and `retainContextWhenHidden`
   is off.

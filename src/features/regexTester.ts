@@ -22,6 +22,7 @@ import {
 
 import { CONFIG, EXTENSION_ID, REGEX_MATCH_LIMIT, REGEX_TESTER_VIEW_TYPE } from '../core/constants';
 import type { TesterServices } from '../core/services';
+import { withLineFeeds } from '../lib/lineBreaks';
 import { RegexError } from '../lib/regex';
 import { RegexTimeoutError } from '../regex/client';
 import { validateWorkspaceGlob } from './workspaceGlob';
@@ -59,6 +60,18 @@ interface EditorSubject {
   readonly subject: Subject;
   readonly uri: vscode.Uri | undefined;
   readonly offset: number;
+}
+
+/** Where a subject was taken from, so that a match can be shown there. */
+interface Source {
+  readonly uri: vscode.Uri;
+  /** Where the subject starts in the document. */
+  readonly offset: number;
+  readonly text: string;
+}
+
+function sourceOf({ uri, offset, subject }: EditorSubject): Source | undefined {
+  return uri === undefined ? undefined : { uri, offset, text: subject.text };
 }
 
 /** At most one tester panel exists; a second invocation reveals the first. */
@@ -138,10 +151,7 @@ export async function initialiseRegexTester(
 ): Promise<void> {
   current?.panel.dispose();
 
-  /** The document a subject was taken from, so matches can be revealed in it. */
-  let boundDocument: vscode.Uri | undefined;
-  let boundOffset = 0;
-
+  let source: Source | undefined;
   let subjectWatcher: ManagedFileWatcher | undefined;
   let sourceRequest = 0;
   let ready = false;
@@ -179,19 +189,18 @@ export async function initialiseRegexTester(
     }
   }
 
-  function setSource(uri?: vscode.Uri, watcher?: ManagedFileWatcher, offset = 0): void {
+  function setSource(next?: Source, watcher?: ManagedFileWatcher): void {
     sending?.abort();
     sending = undefined;
     pending = undefined;
     subjectWatcher?.dispose();
     subjectWatcher = watcher;
-    boundDocument = uri;
-    boundOffset = offset;
+    source = next;
   }
 
   function useSelection(selected: EditorSubject): void {
     ++sourceRequest;
-    setSource(selected.uri, undefined, selected.offset);
+    setSource(sourceOf(selected));
     pending = selected.subject;
     void deliverSelection();
   }
@@ -243,9 +252,10 @@ export async function initialiseRegexTester(
   function follow(
     watcher: ManagedFileWatcher,
     read: () => Promise<Subject | undefined>,
-    uri?: vscode.Uri
+    from?: Source
   ): void {
-    setSource(uri, watcher);
+    setSource(from, watcher);
+    const uri = from?.uri;
     let revision = 0;
     watcher.onDidChange((events) => {
       if (uri !== undefined && !events.some((event) => event.uri.toString() === uri.toString())) {
@@ -255,6 +265,7 @@ export async function initialiseRegexTester(
       void read()
         .then((subject) => {
           if (subject !== undefined && subjectWatcher === watcher && requested === revision) {
+            source = from && { ...from, text: subject.text };
             panel.rpc.emit('subject', subject);
           }
         })
@@ -291,7 +302,8 @@ export async function initialiseRegexTester(
       return { matches, truncated, summary: summarise(context, matches.length, truncated) };
     } catch (error) {
       if (operation.signal.aborted) {
-        // The panel was closed, which is not a failure of the pattern.
+        // The panel was closed or the page asked for something else, which is
+        // not a failure of the pattern.
         throw error;
       }
       if (error instanceof RegexTimeoutError) {
@@ -313,12 +325,12 @@ export async function initialiseRegexTester(
 
   panel.rpc.onRequest('loadFromEditor', () => {
     ++sourceRequest;
-    const source = sourceEditor();
-    if (source === undefined) {
+    const editor = sourceEditor();
+    if (editor === undefined) {
       return null;
     }
-    const selected = editorSubject(context, source);
-    setSource(selected.uri, undefined, selected.offset);
+    const selected = editorSubject(context, editor);
+    setSource(sourceOf(selected));
     return selected.subject;
   });
 
@@ -356,7 +368,7 @@ export async function initialiseRegexTester(
         name,
         text: new TextDecoder().decode(await vscode.workspace.fs.readFile(uri)),
       }),
-      uri
+      { uri, offset: 0, text: subject.text }
     );
 
     return subject;
@@ -394,18 +406,34 @@ export async function initialiseRegexTester(
   });
 
   panel.rpc.onRequest('revealMatch', async ({ index, length }) => {
-    if (boundDocument === undefined) {
+    if (source === undefined) {
       return null;
     }
-    const offset = boundOffset + index;
-    const document = await vscode.workspace.openTextDocument(boundDocument);
+    const { uri, offset, text } = source;
+    const document = await vscode.workspace.openTextDocument(uri);
+
+    // The page counts in a text area, which has `\n` for every line break.
+    const { text: now, toOriginal, fromOriginal } = withLineFeeds(document.getText());
+    const start = fromOriginal(offset);
+    if (!now.startsWith(text.replace(/\r\n?/g, '\n'), start)) {
+      // It was edited since, and the match can be anywhere by now.
+      context.notify.warn(
+        context.l10n.t('The document no longer has this subject text. Load it again to jump to a match.'),
+        { wait: false }
+      );
+      return null;
+    }
+
+    const shown = vscode.window.visibleTextEditors.find(
+      (editor) => editor.document === document && editor.viewColumn !== undefined
+    );
     const editor = await vscode.window.showTextDocument(document, {
-      viewColumn: vscode.ViewColumn.One,
+      viewColumn: shown?.viewColumn ?? vscode.ViewColumn.One,
       preserveFocus: true,
     });
     const range = new vscode.Range(
-      document.positionAt(offset),
-      document.positionAt(offset + length)
+      document.positionAt(toOriginal(start + index)),
+      document.positionAt(toOriginal(start + index + length))
     );
     editor.selection = new vscode.Selection(range.start, range.end);
     editor.revealRange(range, vscode.TextEditorRevealType.InCenterIfOutsideViewport);

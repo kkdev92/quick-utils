@@ -71,6 +71,8 @@ export class RegexClient {
       if (this.disposed) {
         throw new Error('RegexClient has been disposed');
       }
+      // Cancelled while it waited its turn: there is no pattern to stop.
+      signal?.throwIfAborted();
 
       const id = this.nextId++;
       const worker = this.ensureWorker();
@@ -159,10 +161,19 @@ export class RegexClient {
     if (this.worker === undefined) {
       this.logger.debug('Starting regex worker', { path: this.workerPath });
       const worker = new Worker(this.workerPath);
+      // A worker that is gone answers nothing, so the next request needs
+      // another one. It would run into its time limit otherwise.
+      const forget = (): void => {
+        if (this.worker === worker) {
+          this.worker = undefined;
+        }
+      };
+      worker.on('exit', forget);
       // Nothing is waiting on this worker between requests, so a crash while
       // idle must not surface as an unhandled 'error' event.
       worker.on('error', (error) => {
-        this.logger.error('Regex worker failed while idle', error);
+        forget();
+        this.logger.error('Regex worker failed', error);
       });
       // Do not hold the extension host's event loop open.
       worker.unref();

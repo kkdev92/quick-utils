@@ -25,6 +25,12 @@ export interface RegexMatchResult {
   truncated: boolean;
 }
 
+/** A stretch of the subject string, in the same offsets as {@link RegexMatch.index}. */
+export interface TextSpan {
+  start: number;
+  end: number;
+}
+
 /** Thrown when a pattern or flag string is not accepted by the engine. */
 export class RegexError extends Error {
   constructor(message: string) {
@@ -51,45 +57,105 @@ export function compileRegex(pattern: string, flags: string): RegExp {
 /**
  * Finds up to `limit` matches.
  *
- * A zero-length match (`/^/gm`, `/\b/g`) leaves `lastIndex` where it was, so
- * the loop would never terminate; advancing by one code unit past an empty
- * match is what `String.prototype.matchAll` does internally and is
- * replicated here.
+ * With `within`, a match starts and ends inside one of the spans, which are
+ * what the user selected. The text around a span still counts for `^`, `\b`
+ * and lookarounds, but a match in it is not looked for: it could take the start
+ * of the span with it, and hide a match that lies inside.
  *
  * @param regex - Compiled pattern. Matched globally regardless of the `g`
  *   flag, since a tester showing only the first match of a non-global pattern
  *   would hide most of the answer.
  * @param input - Subject string
  * @param limit - Maximum matches to collect
+ * @param within - Where to look, in any order (default: everywhere)
  */
-export function findMatches(regex: RegExp, input: string, limit: number): RegexMatchResult {
+export function findMatches(
+  regex: RegExp,
+  input: string,
+  limit: number,
+  within?: readonly TextSpan[]
+): RegexMatchResult {
   const flags = regex.flags.includes('g') ? regex.flags : `${regex.flags}g`;
   const global = new RegExp(regex.source, flags);
-
   const matches: RegexMatch[] = [];
-  let match: RegExpExecArray | null;
 
-  while ((match = global.exec(input)) !== null) {
-    if (matches.length >= limit) {
-      return { matches, truncated: true };
+  const spans =
+    within === undefined
+      ? [{ start: 0, end: input.length }]
+      : [...within].sort((a, b) => a.start - b.start);
+
+  // The first match after a place is also the first one after every place
+  // between the two. So one search serves all the spans in front of it, instead
+  // of each of them reading the text to its end.
+  let ahead: RegExpExecArray | null | undefined;
+  const firstFrom = (at: number): RegExpExecArray | null => {
+    if (ahead === undefined || global.sticky || (ahead !== null && ahead.index < at)) {
+      ahead = execFrom(global, input, at);
     }
+    return ahead;
+  };
 
-    matches.push({
-      index: match.index,
-      text: match[0],
-      captures: match.slice(1),
-      groups: match.groups === undefined ? undefined : { ...match.groups },
-    });
+  for (const span of spans) {
+    // Selecting whole lines leaves the end of the selection at the start of the
+    // next line. `^` matches there, and belongs to a line that is not selected.
+    const endsBeforeLine =
+      within !== undefined && span.end > span.start && input[span.end - 1] === '\n';
 
-    if (match[0].length === 0) {
-      global.lastIndex++;
-      if (global.lastIndex > input.length) {
+    let at = span.start;
+    while (at <= span.end) {
+      let match = firstFrom(at);
+      if (match !== null && match.index < span.end && endOf(match) > span.end) {
+        match = execFrom(global, input.slice(0, span.end), at);
+      }
+      if (match === null || endOf(match) > span.end) {
         break;
       }
+
+      const empty = match[0].length === 0;
+      if (empty && endsBeforeLine && match.index === span.end) {
+        break;
+      }
+      at = empty ? next(input, match.index, flags) : endOf(match);
+
+      // Two spans that touch share a place, and it is one match.
+      const last = matches.at(-1);
+      if (empty && last?.text === '' && last.index === match.index) {
+        continue;
+      }
+      if (matches.length >= limit) {
+        return { matches, truncated: true };
+      }
+      matches.push({
+        index: match.index,
+        text: match[0],
+        captures: match.slice(1),
+        groups: match.groups === undefined ? undefined : { ...match.groups },
+      });
     }
   }
 
   return { matches, truncated: false };
+}
+
+function execFrom(global: RegExp, input: string, at: number): RegExpExecArray | null {
+  global.lastIndex = at;
+  return global.exec(input);
+}
+
+function endOf(match: RegExpExecArray): number {
+  return match.index + match[0].length;
+}
+
+/**
+ * Where to go on after an empty match, which leaves `lastIndex` where it was.
+ *
+ * One code unit on, or one character when the pattern reads characters. In the
+ * middle of a surrogate pair such a pattern goes back to its start, and would
+ * find the same empty match for ever.
+ */
+function next(input: string, at: number, flags: string): number {
+  const character = /[uv]/.test(flags) && (input.codePointAt(at) ?? 0) > 0xffff;
+  return at + (character ? 2 : 1);
 }
 
 /**
@@ -109,7 +175,10 @@ export function replaceMatches(regex: RegExp, input: string, replacement: string
 }
 
 /** `$` patterns recognised in a replacement string. */
-const REPLACEMENT_TOKEN = /\$(\$|&|<([^>]*)>|\d{1,2})/g;
+const REPLACEMENT_TOKEN = /\$(?:([$&])|(\d{1,2}))/g;
+
+/** The same, for a pattern that names a group. Without one, `$<` is two characters like any other. */
+const NAMED_REPLACEMENT_TOKEN = /\$(?:([$&])|(\d{1,2})|<([^>]*)>)/g;
 
 /**
  * Expands a replacement string against one {@link RegexMatch}.
@@ -124,25 +193,30 @@ const REPLACEMENT_TOKEN = /\$(\$|&|<([^>]*)>|\d{1,2})/g;
  * (numbered groups) and `$<name>` (named groups). `` $` `` and `$'` are not,
  * because the surrounding text is not carried with a match.
  *
- * An unknown group reference is left as written, which is what the engine
- * does for a number beyond the group count.
+ * A number beyond the group count is left as written, and a name that no group
+ * has gives nothing, as in the engine. Of two digits that name no group, the
+ * first one counts: `$10` is group 1 and a zero when there are fewer than ten.
  */
 export function expandReplacement(replacement: string, match: RegexMatch): string {
-  return replacement.replace(REPLACEMENT_TOKEN, (token, body: string, name?: string) => {
-    if (body === '$') {
-      return '$';
-    }
-    if (body === '&') {
-      return match.text;
-    }
-    if (name !== undefined) {
-      return match.groups?.[name] ?? '';
-    }
+  const { captures, groups } = match;
+  return replacement.replace(
+    groups === undefined ? REPLACEMENT_TOKEN : NAMED_REPLACEMENT_TOKEN,
+    (token, sign: string | undefined, digits: string | undefined, name: string | undefined) => {
+      if (sign !== undefined) {
+        return sign === '$' ? '$' : match.text;
+      }
+      if (digits === undefined) {
+        return name !== undefined && groups !== undefined && Object.hasOwn(groups, name)
+          ? (groups[name] ?? '')
+          : '';
+      }
 
-    const index = Number(body);
-    if (index < 1 || index > match.captures.length) {
-      return token;
+      const used = Number(digits) > captures.length ? digits.slice(0, 1) : digits;
+      const index = Number(used);
+      if (index < 1 || index > captures.length) {
+        return token;
+      }
+      return (captures[index - 1] ?? '') + digits.slice(used.length);
     }
-    return match.captures[index - 1] ?? '';
-  });
+  );
 }

@@ -27,8 +27,8 @@ const CATASTROPHIC = { pattern: '(a+)+$', input: `${'a'.repeat(40)}b` };
 
 let client: RegexClient | undefined;
 
-function makeClient(): RegexClient {
-  client = new RegexClient(workerPath, createMockLogger(vi));
+function makeClient(logger = createMockLogger(vi)): RegexClient {
+  client = new RegexClient(workerPath, logger);
   return client;
 }
 
@@ -156,6 +156,30 @@ describe('a pattern that will not finish', () => {
     // And the client recovers, because an aborted worker is replaced too.
     const result = await live.run({ pattern: 'a', flags: 'g', input: 'a', limit: 10 }, 5000);
     expect(result.matches).toHaveLength(1);
+  });
+});
+
+describe('the worker behind the client', () => {
+  it('is replaced when it is gone, as after it ran out of memory', async () => {
+    const live = makeClient();
+    const request = { pattern: 'a', flags: 'g', input: 'a', limit: 10 };
+    await live.run(request, 5000);
+    await (live as unknown as { worker: Worker }).worker.terminate();
+    expect((await live.run(request, 2000)).matches).toHaveLength(1);
+  });
+
+  it('is not started for a request that was cancelled while it waited', async () => {
+    const logger = createMockLogger(vi);
+    const live = makeClient(logger);
+    const controller = new AbortController();
+    const slow = live.run({ ...CATASTROPHIC, flags: '', limit: 10 }, 200);
+    const waiting = live.run({ ...CATASTROPHIC, flags: '', limit: 10 }, 30_000, controller.signal);
+    controller.abort();
+
+    await expect(slow).rejects.toBeInstanceOf(RegexTimeoutError);
+    await expect(waiting).rejects.toThrow();
+    const started = vi.mocked(logger.debug).mock.calls.filter(([message]) => /^Starting/.test(message));
+    expect(started).toHaveLength(1);
   });
 });
 

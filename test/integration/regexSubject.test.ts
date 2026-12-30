@@ -87,6 +87,70 @@ describe('Regex Tester subject sources', () => {
     expect(editor.selection.end.character).toBe(12);
   });
 
+  describe('a match that is clicked', () => {
+    /** Loads the subject from the editor, then clicks a match while the document reads `now`. */
+    async function click(
+      { text, now = text, column, selection }: { text: string; now?: string; column?: number; selection?: [number, number] },
+      match: { index: number; length: number }
+    ) {
+      const panel = host.webviews.panels[0]!;
+      const uri = 'file:/repo/notes.txt';
+      const line = (at: number) => ({ line: at, character: 0 });
+      host.editors._open({
+        uri,
+        text,
+        ...(selection && { selections: [{ start: line(selection[0]), end: line(selection[1]) }] }),
+      });
+      panel._receive({ k: 'req', id: 'load', method: 'loadFromEditor', params: null });
+      await vi.waitFor(() => expect(panel.posted).toContainEqual(expect.objectContaining({ id: 'load' })));
+
+      const editor = createMockTextEditor(vi, now);
+      const document = editor.document as unknown as vscode.TextDocument;
+      vi.mocked(vscode.workspace.openTextDocument).mockResolvedValue(document);
+      vi.mocked(vscode.window.showTextDocument).mockResolvedValue(editor as unknown as vscode.TextEditor);
+      vi.mocked(vscode.window).visibleTextEditors =
+        column === undefined ? [] : [{ document, viewColumn: column } as unknown as vscode.TextEditor];
+      const before = editor.selection;
+      panel._receive({ k: 'req', id: 'reveal', method: 'revealMatch', params: match });
+      await vi.waitFor(() => expect(panel.posted).toContainEqual(expect.objectContaining({ id: 'reveal' })));
+      return editor.selection === before ? undefined : editor.selection;
+    }
+
+    beforeEach(() => {
+      vi.mocked(vscode.window.showTextDocument).mockClear();
+    });
+    afterEach(() => {
+      vi.mocked(vscode.window).visibleTextEditors = [];
+    });
+
+    // The page has one character for a line break, whatever the document has.
+    it.each(['\n', '\r\n'])('is selected where it is, with %j for the line breaks', async (eol) => {
+      const selection = await click({ text: ['a', 'b', 'one cat'].join(eol) }, { index: 8, length: 3 });
+      expect(selection).toMatchObject({ start: { line: 2, character: 4 }, end: { line: 2, character: 7 } });
+    });
+
+    it.each(['\n', '\r\n'])('is counted from the start of a selection, with %j', async (eol) => {
+      const text = ['a', 'b', 'c', 'cat', 'd'].join(eol);
+      const selection = await click({ text, selection: [2, 4] }, { index: 2, length: 3 });
+      expect(selection).toMatchObject({ start: { line: 3, character: 0 }, end: { line: 3, character: 3 } });
+    });
+
+    it('is not looked for in a document that was edited since', async () => {
+      const selection = await click({ text: 'one cat', now: 'just one cat' }, { index: 4, length: 3 });
+      expect(selection).toBeUndefined();
+      expect(vscode.window.showTextDocument).not.toHaveBeenCalled();
+      expect(host.notifications.shown.at(-1)?.message).toContain('no longer has this subject text');
+    });
+
+    it.each([[undefined, 1], [2, 2]])('shows in the column of the document (%s)', async (column, expected) => {
+      await click({ text: 'cat', ...(column !== undefined && { column }) }, { index: 0, length: 3 });
+      expect(vscode.window.showTextDocument).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({ viewColumn: expected })
+      );
+    });
+  });
+
   it('retries an unacknowledged selection when the page reloads, then stops replaying it', async () => {
     const panel = host.webviews.panels[0]!;
     panel._receive({ k: 'ev', event: 'ready', payload: null });
