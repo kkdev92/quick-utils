@@ -30,6 +30,77 @@ function check(input: string): void {
 }
 
 /**
+ * Checks a text the way VS Code does for its languages JSON and "JSON with
+ * Comments". The latter also allows a comma after the last item.
+ *
+ * @throws {JsonParseError} With the parser's message.
+ */
+export function validateJson(input: string, withComments = false): void {
+  try {
+    check(input);
+  } catch (error) {
+    if (!withComments) {
+      throw error;
+    }
+    check(withoutComments(input));
+  }
+}
+
+/** Puts spaces for the comments and the last commas, so every position stays as it is. */
+function withoutComments(input: string): string {
+  const blanks: [start: number, end: number][] = [];
+  /** The sign or value before this place, by its last character. */
+  let previous = '';
+  /** A comma after a value that nothing has followed so far. */
+  let comma = -1;
+  let end: number;
+  for (let start = 0; start < input.length; start = end) {
+    const char = input[start] as string;
+    end = start + 1;
+    if (char === '/') {
+      const commentEnd = endOfComment(input, start);
+      if (commentEnd > 0) {
+        end = commentEnd;
+        blanks.push([start, end]);
+        continue;
+      }
+    }
+    if (char <= ' ') {
+      continue;
+    }
+    if (char === '"') {
+      end = endOfString(input, start);
+    } else if ((char === ']' || char === '}') && comma >= 0) {
+      blanks.push([comma, comma + 1]);
+    }
+    comma = char === ',' && !'[{:,'.includes(previous) ? start : -1;
+    previous = char;
+  }
+
+  let output = '';
+  let copied = 0;
+  for (const [start, end] of blanks.sort((a, b) => a[0] - b[0])) {
+    output += input.slice(copied, start) + input.slice(start, end).replace(/[^\r\n]/g, ' ');
+    copied = end;
+  }
+  return output + input.slice(copied);
+}
+
+/** The place after the comment at `start`, or -1 if there is none or it is not closed. */
+function endOfComment(text: string, start: number): number {
+  if (text.startsWith('//', start)) {
+    const lineBreak = /[\r\n]/g;
+    lineBreak.lastIndex = start;
+    return lineBreak.exec(text)?.index ?? text.length;
+  }
+  if (text.startsWith('/*', start)) {
+    const end = text.indexOf('*/', start + 2);
+    return end < 0 ? -1 : end + 2;
+  }
+  return -1;
+}
+
+/**
  * The strings, numbers, words and signs of a text that is known to be JSON.
  *
  * A string is written as `JSON.stringify` does it, so `"\u3042\/"` is `"あ/"`.
@@ -69,9 +140,9 @@ function isEndOfWord(char: number): boolean {
   return char <= SPACE || char === COMMA || char === CLOSING_BRACKET || char === CLOSING_BRACE;
 }
 
-/** The place after the quote that closes the string at `start`. */
+/** The place after the quote that closes the string at `start`, or the end of the text. */
 function endOfString(text: string, start: number): number {
-  for (let quote = text.indexOf('"', start + 1); ; quote = text.indexOf('"', quote + 1)) {
+  for (let quote = text.indexOf('"', start + 1); quote >= 0; quote = text.indexOf('"', quote + 1)) {
     let backslashes = 0;
     while (text[quote - 1 - backslashes] === '\\') {
       backslashes++;
@@ -81,6 +152,7 @@ function endOfString(text: string, start: number): number {
       return quote + 1;
     }
   }
+  return text.length;
 }
 
 /** Writes JSON in the layout of `JSON.stringify`. */

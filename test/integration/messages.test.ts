@@ -99,7 +99,7 @@ describe('text from a file in a message', () => {
   it('shows the document as text in the JSON status', async () => {
     // The status is worked out as the extension starts, for the open document.
     const opened = createTestHost({ plan });
-    opened.editors._open({ text: LINK });
+    opened.editors._open({ text: LINK, languageId: 'json' });
     await opened.start();
     const status = opened.languageStatus.items.find((item) => item.id === 'quickUtils.json');
     expect(status?.severity).toBe('error');

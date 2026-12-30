@@ -75,6 +75,33 @@ describe('readToken', () => {
       expect(read(token)).toBeUndefined();
     }
   });
+
+  // Each of these decodes to text by chance.
+  it.each([
+    ['words', ['file', 'List', 'System', 'answer', 'closed', 'finally', 'editStages', 'PURPOSE', 'UTF8', 'L10n', 'SHA-256', 'binary']],
+    ['attributes and assignments', ['alt=', 'dir=', 'fill=', 'Visible=', 'filter=']],
+    ['years, ports and ids', ['2024', '2026', '5432', '6379', '666666', '2147483647'.slice(0, 8)]],
+    ['words of the letters a to f', ['dead', 'deaf']],
+    ['colours and code points', ['4a5568', '2d3748', '0x2028', '0x3042', '0x202E']],
+    ['numbers with an exponent', ['4028235e38']],
+  ])('has nothing to say about %s', (_kind, tokens) => {
+    expect(tokens.filter((token) => read(token) !== undefined)).toEqual([]);
+  });
+
+  it('still reads what has a mark of its encoding', () => {
+    const readings = {
+      'aGk=': 'hi',
+      'dGVzdA==': 'test',
+      'SGVsbG8=': 'Hello',
+      eyJhbGciOiJIUzI1NiJ9: '{"alg":"HS256"}',
+      '5pel5pys6Kqe44Gu44OG44Kt44K544OI': '日本語のテキスト',
+      '0x52494646': 'RIFF',
+      '31323334353637383930': '1234567890',
+    };
+    for (const [token, value] of Object.entries(readings)) {
+      expect(read(token)?.value).toBe(value);
+    }
+  });
 });
 
 describe('fenceFor', () => {

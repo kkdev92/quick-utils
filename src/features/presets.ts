@@ -205,7 +205,10 @@ export async function insertPreset(context: PresetContext, editor: ActiveEditor)
     return;
   }
 
-  await editor.insertAtCursor(chosen.value.body);
+  if (!(await editor.insertAtCursor(chosen.value.body))) {
+    context.notify.error(context.l10n.t('The editor rejected the edit. The file may be read-only.'), { wait: false });
+    return;
+  }
   context.logger.debug('preset inserted', { name: chosen.value.name });
 }
 

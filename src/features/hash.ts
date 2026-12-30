@@ -263,13 +263,7 @@ async function digestSelections(
 
   if (!hasSelection) {
     const value = digest(editor.text());
-    const action = await context.notify.info(`${label}: ${value}`, {
-      actions: [{ title: context.l10n.t('Copy'), value: 'copy' as const }],
-    });
-    if (action === 'copy') {
-      await vscode.env.clipboard.writeText(value);
-      context.announce(`$(clippy) ${context.l10n.t('Copied')}`, 1500);
-    }
+    // Before the notification, which can stay open for as long as VS Code does.
     await context.history.add({
       id,
       kind: 'hash',
@@ -277,6 +271,13 @@ async function digestSelections(
       output: value,
       ...fileField(editor),
     });
+    const action = await context.notify.info(`${label}: ${value}`, {
+      actions: [{ title: context.l10n.t('Copy'), value: 'copy' as const }],
+    });
+    if (action === 'copy') {
+      await vscode.env.clipboard.writeText(value);
+      context.announce(`$(clippy) ${context.l10n.t('Copied')}`, 1500);
+    }
     return;
   }
 
