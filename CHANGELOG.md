@@ -7,6 +7,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Replace by Pattern…** and **Extract Matches from Selection…** count a line
+  break as one `\n` in a file with Windows line endings. `^` and `$` matched
+  twice per line there, so that a prefix or a suffix was added twice. A pattern
+  that contains `\r` still finds the line endings as they are.
+- **Replace by Pattern…** searches the selection only. It took the first 500
+  matches of the document and kept the ones in the selection, so a selection
+  further down had no matches.
+- **Replace by Pattern…** works in a document that was never saved. It asked you
+  to save the file after you had answered everything.
+- In a replacement, `$10` is the first group and a `0` if there are fewer than
+  ten groups, and `$<` is text if the pattern names no group, as in JavaScript.
+- With the `u` or `v` flag, a pattern that can match an empty text, such as
+  `x*`, no longer finds the same place 500 times in front of an emoji.
+- A click on a match in the Regex Tester selects that match in a file with
+  Windows line endings. The selection was off by one character for each line
+  before it. The tester also says when the document was changed since, instead of
+  selecting other text, and shows the document in the column where it is open.
+- A subject that you edit in the Regex Tester is not the file any more that it
+  was loaded from. A click on a match selected other text in that file, and a
+  change of the file replaced what you had typed.
+- A change of the pattern, the flags or the subject in the Regex Tester stops the
+  run before it. After a pattern that does not finish, each change waited for the
+  time limit of every earlier one.
+- A pattern runs at once after the worker that runs the patterns has crashed. The
+  first one after that was reported as too slow.
+
 ## [0.11.1] - 2026-12-25
 
 **Going back a step in a wizard keeps what you entered.** In the Regex Tester,

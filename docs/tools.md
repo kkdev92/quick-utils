@@ -62,6 +62,10 @@ flags and replacement text. You can use `$1`, `$<name>` and `$&` in the
 replacement. Review the preview before applying the changes. If you select
 text first, replacements stay inside the selection. One Undo restores the text.
 
+A line break is one `\n` to the pattern, also in a file with Windows line
+endings. A pattern that contains `\r` sees the line endings of the file as
+they are. This applies to **Extract Matches** too.
+
 ## Extract Matches
 
 **Quick Utils: Extract Matches from Selection…** replaces the selection
@@ -79,8 +83,8 @@ extracts just the URL.
 
 To jump to a match in a saved file, select some text there and choose
 **Quick Utils → Test Selection in Regex Tester** from the editor’s context
-menu. Click a result to select its source text. A manually typed subject
-has no source file to jump to.
+menu. Click a result to select its source text. A subject that you typed or
+edited has no source file to jump to.
 
 **From editor** uses the primary selection or the full document if it
 is empty. **From file…** and **From glob…** load and watch file contents.

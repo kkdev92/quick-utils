@@ -21,7 +21,14 @@ import type { ProgressServices } from '../core/services';
 
 import { CONFIG, MATCH_CONTEXT_CHARS, REGEX_MATCH_LIMIT } from '../core/constants';
 import { translatable } from '../core/i18n';
-import { RegexError, compileRegex, expandReplacement, type RegexMatch } from '../lib/regex';
+import { searchText } from '../lib/lineBreaks';
+import {
+  RegexError,
+  compileRegex,
+  expandReplacement,
+  type RegexMatch,
+  type TextSpan,
+} from '../lib/regex';
 import { RegexTimeoutError, type RegexClient } from '../regex/client';
 import { captureEditTarget, warnTargetChanged } from './editTarget';
 
@@ -108,7 +115,7 @@ export async function replaceByPattern(
   }
 
   const { pattern, flags, replacement } = answers.value;
-  const text = editor.text();
+  const { text, toOriginal, fromOriginal } = searchText(pattern, editor.text());
   const timeoutMs = context.config.read().get(CONFIG.REGEX_TIMEOUT);
 
   // Non-empty selections narrow the operation; with none, the whole document is
@@ -118,11 +125,17 @@ export async function replaceByPattern(
       selection.start.line !== selection.end.line ||
       selection.start.character !== selection.end.character
   );
+  const bounds = editor.offsetsAt(scopes.flatMap(({ start, end }) => [start, end]));
+  const within = scopes.map((_scope, index) => ({
+    start: fromOriginal(bounds[index * 2] ?? 0),
+    end: fromOriginal(bounds[index * 2 + 1] ?? 0),
+  }));
 
   const scan = await scanDocument(context, {
     pattern,
     flags: flags.join(''),
     text,
+    within: within.length === 0 ? undefined : within,
     timeoutMs,
   });
   if (scan === undefined) {
@@ -132,12 +145,27 @@ export async function replaceByPattern(
   if (!isCurrent()) {
     return warnTargetChanged(context);
   }
-  const matches = scopes.length === 0 ? scan.matches : withinScopes(editor, scan.matches, scopes);
-
+  const { matches } = scan;
   if (matches.length === 0) {
     context.notify.info(context.l10n.t('No matches.'), { wait: false });
     return;
   }
+
+  // Every match's start and end resolved in one pass, rather than two
+  // `positionAt` calls per match.
+  const positions = editor.positionsAt(
+    matches.flatMap((match) => [
+      toOriginal(match.index),
+      toOriginal(match.index + match.text.length),
+    ])
+  );
+  const found = matches.map((match, index) => ({
+    match,
+    range: {
+      start: positions[index * 2] as (typeof positions)[number],
+      end: positions[index * 2 + 1] as (typeof positions)[number],
+    },
+  }));
 
   const counted = context.l10n.plural(matches.length, {
     one: context.l10n.t('Replace {count} match?'),
@@ -145,7 +173,7 @@ export async function replaceByPattern(
   });
   const proceed = await context.notify.info(scan.truncated ? `${counted} ${truncatedNote(context.l10n)}` : counted, {
     modal: true,
-    detail: preview(editor, context.l10n, matches, replacement),
+    detail: preview(editor, context.l10n, text, found, replacement),
     actions: [{ title: context.l10n.t('Replace'), value: 'replace' as const }],
   });
   if (proceed !== 'replace') {
@@ -155,25 +183,10 @@ export async function replaceByPattern(
     return warnTargetChanged(context);
   }
 
-  // Every match's start and end resolved in one pass, rather than two
-  // `positionAt` calls per match.
-  const offsets = matches.flatMap((match) => [match.index, match.index + match.text.length]);
-  const positions = editor.positionsAt(offsets);
-  const location = editor.location();
-  if (location === undefined) {
-    context.notify.error(context.l10n.t('Save the file before replacing across it.'), { wait: false });
-    return;
-  }
-
+  // The document's own URI, which one that was never saved has as well.
+  const { uri } = editor.document;
   const applied = await context.editors.editFiles(
-    matches.map((match, index) => ({
-      uri: location.uri,
-      range: {
-        start: positions[index * 2] as (typeof positions)[number],
-        end: positions[index * 2 + 1] as (typeof positions)[number],
-      },
-      text: expandReplacement(replacement, match),
-    })),
+    found.map(({ match, range }) => ({ uri, range, text: expandReplacement(replacement, match) })),
     { label: context.l10n.t('Replace by pattern'), isRefactoring: true }
   );
 
@@ -199,7 +212,13 @@ export async function replaceByPattern(
  */
 async function scanDocument(
   context: ReplaceContext,
-  request: { pattern: string; flags: string; text: string; timeoutMs: number }
+  request: {
+    pattern: string;
+    flags: string;
+    text: string;
+    within: readonly TextSpan[] | undefined;
+    timeoutMs: number;
+  }
 ): Promise<{ matches: RegexMatch[]; truncated: boolean } | undefined> {
   try {
     const outcome = await context.progress.steps(
@@ -216,6 +235,7 @@ async function scanDocument(
               flags: request.flags,
               input: request.text,
               limit: REGEX_MATCH_LIMIT,
+              within: request.within,
             },
             request.timeoutMs,
             signal
@@ -234,25 +254,6 @@ async function scanDocument(
   }
 }
 
-/** Keeps only matches that fall entirely inside one of the selections. */
-function withinScopes(
-  editor: ActiveEditor,
-  matches: readonly RegexMatch[],
-  scopes: readonly TextRange[]
-): RegexMatch[] {
-  // Both ends of every scope in one pass, rather than a lookup per offset.
-  const offsets = editor.offsetsAt(scopes.flatMap((scope) => [scope.start, scope.end]));
-  const ranges = scopes.map((_scope, index) => ({
-    start: offsets[index * 2] ?? 0,
-    end: offsets[index * 2 + 1] ?? 0,
-  }));
-
-  return matches.filter((match) => {
-    const end = match.index + match.text.length;
-    return ranges.some((range) => match.index >= range.start && end <= range.end);
-  });
-}
-
 function truncatedNote(l10n: ProgressServices['l10n']): string {
   return l10n.t('(only the first {0} matches were collected)', String(REGEX_MATCH_LIMIT));
 }
@@ -268,25 +269,16 @@ function truncatedNote(l10n: ProgressServices['l10n']): string {
 function preview(
   editor: ActiveEditor,
   l10n: ProgressServices['l10n'],
-  matches: readonly RegexMatch[],
+  text: string,
+  found: readonly { match: RegexMatch; range: TextRange }[],
   replacement: string
 ): string {
-  const shown = matches.slice(0, 3);
-  const positions = editor.positionsAt(
-    shown.flatMap((match) => [match.index, match.index + match.text.length])
-  );
-
-  const lines = shown.map((match, index) => {
-    const start = positions[index * 2];
-    const end = positions[index * 2 + 1];
-    if (start === undefined || end === undefined) {
-      return '';
-    }
-
+  const shown = found.slice(0, 3);
+  const lines = shown.map(({ match, range: { start, end } }) => {
     const snippet =
       start.line === end.line
         ? editor.line(start.line).trim()
-        : `…${editor.textOfOffsets(
+        : `…${text.slice(
             Math.max(0, match.index - MATCH_CONTEXT_CHARS),
             match.index + match.text.length + MATCH_CONTEXT_CHARS
           )}…`;
@@ -297,7 +289,7 @@ function preview(
     ].join('\n');
   });
 
-  if (matches.length > shown.length) {
+  if (found.length > shown.length) {
     lines.push('…');
   }
   return lines.join('\n');
@@ -382,7 +374,7 @@ export async function extractMatches(
   let scan;
   try {
     scan = await context.client.run(
-      { pattern, flags: '', input: subject, limit: REGEX_MATCH_LIMIT },
+      { pattern, flags: '', input: searchText(pattern, subject).text, limit: REGEX_MATCH_LIMIT },
       timeoutMs
     );
   } catch (error) {

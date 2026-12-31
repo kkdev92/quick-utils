@@ -6,7 +6,7 @@
  * types.
  */
 
-import type { RegexMatch } from '../lib/regex';
+import type { RegexMatch, TextSpan } from '../lib/regex';
 
 /** Host → worker. */
 export interface RegexRequest {
@@ -17,6 +17,8 @@ export interface RegexRequest {
   input: string;
   /** Maximum matches to collect before reporting `truncated`. */
   limit: number;
+  /** Where to look for matches (default: everywhere in `input`). */
+  within?: readonly TextSpan[] | undefined;
 }
 
 /** Worker → host. */

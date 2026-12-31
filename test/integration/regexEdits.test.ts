@@ -110,3 +110,119 @@ for (const mode of ['extract', 'replace'] as const) {
     });
   });
 }
+
+/** Runs a command to its end, and answers what it asks as a person would. */
+async function answer(
+  command: string,
+  document: { text: string; uri?: string; selections?: ReturnType<typeof range>[] },
+  [pattern, flags = '', replacement = '']: [pattern: string, flags?: string, replacement?: string]
+) {
+  const client = new RegexClient(join(__dirname, '../../dist/regex-worker.js'), createMockLogger(vi));
+  const host = createTestHost({
+    plan,
+    configureServices(services) {
+      services.replaceSingleton(regex, () => client);
+    },
+  });
+  try {
+    await host.start();
+    host.editors._open({ uri: 'file:/sample.txt', ...document });
+    host.notifications._respondWith(0);
+    const call = await host.commands.executeTextEditor(command, host.editors.active!);
+    const { inputBoxes, quickPicks } = host.quickInput;
+    const type = async (index: number, value: string) => {
+      await vi.waitFor(() => expect(inputBoxes[index]).toBeDefined());
+      inputBoxes[index]!._type(value);
+      inputBoxes[index]!._accept();
+    };
+    await type(0, pattern);
+    if (command === COMMANDS.REPLACE_MATCHES) {
+      await vi.waitFor(() => expect(quickPicks[0]).toBeDefined());
+      const pick = quickPicks[0]!;
+      pick._accept(pick.items.filter((item) => flags.includes(String(item.description))));
+      await type(1, replacement);
+    }
+    await call.settled;
+    const edits = host.editors.workspaceEdits.flatMap((batch) => batch.edits);
+    return {
+      edits: edits.map(({ range: at, text: inserted }) => ({ range: at, text: inserted })),
+      files: edits.map(({ uri }) => String(uri)),
+      text: host.editors._text(),
+      messages: host.notifications.shown.map(({ message }) => message),
+    };
+  } finally {
+    await host.stop();
+  }
+}
+
+describe('the line breaks of Windows', () => {
+  const text = 'one\ntwo\n\nthree\n';
+
+  // The same edits, at the same lines and columns: a line break is one place.
+  it.each([
+    ['^', 'm', '> '],
+    ['$', 'm', ';'],
+    ['^.*$', 'm', '[$&]'],
+    ['^\\n', 'm', ''],
+    ['\\s+', '', ' '],
+    ['[^o]+', '', '-'],
+    ['two\\n\\nthree', '', 'x'],
+  ])('changes nothing about what /%s/%s replaces', async (...answers) => {
+    const unix = await answer(COMMANDS.REPLACE_MATCHES, { text }, answers);
+    const windows = await answer(COMMANDS.REPLACE_MATCHES, { text: text.replaceAll('\n', '\r\n') }, answers);
+    expect(unix.edits.length).toBeGreaterThan(0);
+    expect(windows.edits).toEqual(unix.edits);
+    expect(windows.messages).toEqual(unix.messages);
+  });
+
+  it('are what a pattern that spells them out finds', async () => {
+    const { edits } = await answer(COMMANDS.REPLACE_MATCHES, { text: 'a\r\nb' }, ['\\r\\n', '', ' ']);
+    expect(edits).toMatchObject([
+      { range: { start: { line: 0, character: 1 }, end: { line: 1, character: 0 } }, text: ' ' },
+    ]);
+  });
+
+  it('add no empty match to an extracted list', async () => {
+    const all = (lines: string) => ({
+      text: lines,
+      selections: [{ start: { line: 0, character: 0 }, end: { line: 1, character: 3 } }],
+    });
+    const unix = await answer(COMMANDS.EXTRACT_MATCHES, all('one\ntwo'), ['.*']);
+    const windows = await answer(COMMANDS.EXTRACT_MATCHES, all('one\r\ntwo'), ['.*']);
+    expect(unix.text).toBe('one\n\ntwo\n');
+    expect(windows.text).toBe(unix.text);
+  });
+});
+
+describe('replacing inside a selection', () => {
+  it('reaches a selection that comes after the first 500 matches of the document', async () => {
+    const { edits, messages } = await answer(
+      COMMANDS.REPLACE_MATCHES,
+      { text: `${'a'.repeat(600)} aaa`, selections: [range(601, 604)] },
+      ['a', '', 'b']
+    );
+    expect(edits).toMatchObject([601, 602, 603].map((at) => ({ range: range(at, at + 1), text: 'b' })));
+    expect(messages).toEqual(['Replace 3 matches?']);
+  });
+
+  it('is not misled by a match that starts before it', async () => {
+    const { edits } = await answer(
+      COMMANDS.REPLACE_MATCHES,
+      { text: 'say "a" or "b"', selections: [range(11, 14)] },
+      ['".*"', '', 'x']
+    );
+    expect(edits).toMatchObject([{ range: range(11, 14), text: 'x' }]);
+  });
+});
+
+it('replaces in a document that was never saved', async () => {
+  const uri = 'untitled:Untitled-1';
+  const { edits, files, messages } = await answer(
+    COMMANDS.REPLACE_MATCHES,
+    { uri, text: 'a b' },
+    ['b', '', 'c']
+  );
+  expect(messages).toEqual(['Replace 1 match?']);
+  expect(edits).toMatchObject([{ range: range(2, 3), text: 'c' }]);
+  expect(files).toEqual([uri]);
+});

@@ -54,6 +54,7 @@ interface SavedState {
   pattern: string;
   flags: string;
   subject: string;
+  /** Where the subject was loaded from. There is none for a text that was typed. */
   sourceName?: string;
 }
 
@@ -73,27 +74,27 @@ function restoreState(raw: unknown): SavedState | undefined {
   };
 }
 
+let sourceName: string | undefined;
+
+function setSourceName(name: string | undefined): void {
+  sourceName = name;
+  subjectLabel.textContent = name === undefined ? baseSubjectLabel : `${baseSubjectLabel} — ${name}`;
+}
+
 const saved = restoreState(vscodeApi.getState());
 if (saved !== undefined) {
   patternInput.value = saved.pattern;
   flagsInput.value = saved.flags;
   subjectInput.value = saved.subject;
-  if (saved.sourceName !== undefined) {
-    subjectLabel.textContent = `${baseSubjectLabel} — ${saved.sourceName}`;
-  }
+  setSourceName(saved.sourceName);
 }
 
-function saveState(sourceName?: string): void {
-  const previous = restoreState(vscodeApi.getState());
+function saveState(): void {
   const state: SavedState = {
     pattern: patternInput.value,
     flags: flagsInput.value,
     subject: subjectInput.value,
-    ...(sourceName !== undefined
-      ? { sourceName }
-      : previous?.sourceName !== undefined
-        ? { sourceName: previous.sourceName }
-        : {}),
+    ...(sourceName === undefined ? {} : { sourceName }),
   };
   vscodeApi.setState(state);
 }
@@ -166,7 +167,8 @@ matchesEl.addEventListener('click', (event) => {
     return;
   }
   const match = lastMatches[Number(target.dataset.position)];
-  if (match === undefined) {
+  // A text that was typed here is in no document.
+  if (match === undefined || sourceName === undefined) {
     return;
   }
   rpc
@@ -181,11 +183,15 @@ function setStatus(text: string, kind?: 'error' | 'empty'): void {
 
 // ---- Running ----------------------------------------------------------------
 
-/** A slower earlier run must not overwrite a newer result. */
-let runToken = 0;
+/**
+ * The latest run. The next one cancels it: its result would be out of date, and
+ * a pattern that never finishes would hold up every run after it.
+ */
+let latest: AbortController | undefined;
 
 async function run(): Promise<void> {
-  const token = ++runToken;
+  latest?.abort();
+  const { signal } = (latest = new AbortController());
   const pattern = patternInput.value;
   const subject = subjectInput.value;
 
@@ -199,15 +205,19 @@ async function run(): Promise<void> {
 
   let result;
   try {
-    result = await rpc.request('test', { pattern, flags: flagsInput.value, input: subject });
+    result = await rpc.request(
+      'test',
+      { pattern, flags: flagsInput.value, input: subject },
+      { signal }
+    );
   } catch (error) {
-    if (token === runToken) {
+    if (!signal.aborted) {
       setStatus(error instanceof Error ? error.message : String(error), 'error');
     }
     return;
   }
 
-  if (token !== runToken) {
+  if (signal.aborted) {
     return;
   }
 
@@ -235,6 +245,11 @@ function scheduleRun(): void {
   runSoon();
 }
 
+// What is typed into the subject is not what was loaded any more, so a match has
+// no place in the source. This comes first: the state is saved with the run.
+subjectInput.addEventListener('input', () => {
+  setSourceName(undefined);
+});
 for (const input of [patternInput, flagsInput, subjectInput]) {
   input.addEventListener('input', scheduleRun);
 }
@@ -251,8 +266,8 @@ function applySubject(subject: Subject | null): void {
     return;
   }
   subjectInput.value = subject.text;
-  subjectLabel.textContent = `${baseSubjectLabel} — ${subject.name}`;
-  saveState(subject.name);
+  setSourceName(subject.name);
+  saveState();
   void run();
 }
 
@@ -269,7 +284,12 @@ element<HTMLButtonElement>('from-glob').addEventListener('click', () => {
 });
 
 // Pushed by the host when a subject loaded from a file or glob changes on disk.
-rpc.onEvent('subject', applySubject);
+// One that was edited here since is not that subject any more, and stays.
+rpc.onEvent('subject', (subject) => {
+  if (sourceName !== undefined) {
+    applySubject(subject);
+  }
+});
 
 rpc.onRequest('setSubject', (subject) => {
   applySubject(subject);
