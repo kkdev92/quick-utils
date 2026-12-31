@@ -49,24 +49,6 @@ updates:
         update-types:
           - version-update:semver-major
 
-      # vitest 5.x: held here for this repository's own integration test, not
-      # for the framework — the kit's own suite passes on vitest 5, and so do
-      # both sibling extensions. test/integration/extension.test.ts loads the
-      # built CJS bundle and patches `Module._load` to hand it the mock imported
-      # from `@kkdev92/vscode-ext-kit/testing/vitest`; this repository also
-      # merges the kit's Vitest config, which aliases `vscode`, into that same
-      # project. On vitest 4 the bundle and the test see one mock. On vitest 5
-      # they do not — six assertions read a mock that recorded nothing — while
-      # the sibling that patches `Module._load` without merging the alias passes.
-      # Drop this once the integration project hands the bundle its mock in a
-      # way vitest 5 honours.
-      - dependency-name: vitest
-        update-types:
-          - version-update:semver-major
-      - dependency-name: "@vitest/coverage-v8"
-        update-types:
-          - version-update:semver-major
-
   # Actions are pinned to commit SHAs, which a person cannot reasonably keep current by
   # hand. Dependabot reads the version from the trailing comment and updates both, so the
   # pinning stays a safeguard rather than becoming a way to stay on old code forever.

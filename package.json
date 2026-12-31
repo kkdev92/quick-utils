@@ -615,7 +615,7 @@
     "@eslint/js": "^10.0.0",
     "@types/node": "^24.19.5",
     "@types/vscode": "~1.146.0",
-    "@vitest/coverage-v8": "^4.1.12",
+    "@vitest/coverage-v8": "^5.1.2",
     "@vscode/test-electron": "^4.0.0",
     "@vscode/vsce": "^4.1.1",
     "esbuild": "^0.28.1",
@@ -623,7 +623,7 @@
     "rimraf": "^6.1.6",
     "typescript": "~6.0.3",
     "typescript-eslint": "^8.77.0",
-    "vitest": "^4.1.10"
+    "vitest": "^5.1.2"
   },
   "dependencies": {
     "@kkdev92/vscode-ext-kit": "^7.10.0"
