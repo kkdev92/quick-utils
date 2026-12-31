@@ -25,6 +25,7 @@ import {
 
 import { COMMANDS, CONFIG, SELECTION_DEBOUNCE_MS, STATS_CACHE_LIMIT } from '../core/constants';
 import type { Services } from '../core/services';
+import { validateJson } from '../lib/json';
 import { textStats, type TextStats } from '../lib/text';
 
 /** The selection measurement, in the corner. Created at activation. */
@@ -95,10 +96,12 @@ export function watchInspectTargets(context: InspectContext): vscode.Disposable 
     update();
   }, SELECTION_DEBOUNCE_MS);
 
+  const updateJsonStatus = jsonStatusUpdater(context);
+
   const update = (): void => {
     const editor = context.editors.active;
     updateStatusBar(context, editor);
-    updateJsonStatus(context, editor);
+    updateJsonStatus(editor);
   };
 
   const subscriptions = [
@@ -110,6 +113,12 @@ export function watchInspectTargets(context: InspectContext): vscode.Disposable 
     }),
     vscode.workspace.onDidChangeTextDocument((event) => {
       if (event.document === vscode.window.activeTextEditor?.document) {
+        updateSoon();
+      }
+    }),
+    // A document that gets another language is reported as opened.
+    vscode.workspace.onDidOpenTextDocument((document) => {
+      if (document === vscode.window.activeTextEditor?.document) {
         updateSoon();
       }
     }),
@@ -170,21 +179,41 @@ function updateStatusBar(context: InspectContext, editor: ActiveEditor | undefin
  * already reports syntax errors in the Problems panel. It is a one-glance
  * answer to "is this file valid right now", next to the button that reformats
  * it.
+ *
+ * A document is read once for each of its versions. The cursor moves far more
+ * often than the text changes, and most documents are not JSON at all.
  */
-function updateJsonStatus(context: InspectContext, editor: ActiveEditor | undefined): void {
-  if (editor === undefined) {
-    context.jsonStatus.update('');
-    return;
-  }
+function jsonStatusUpdater(context: InspectContext): (editor: ActiveEditor | undefined) => void {
+  let shown: { document: unknown; version: number; languageId: string } | undefined;
 
-  const text = editor.text();
+  return (editor) => {
+    if (editor === undefined) {
+      shown = undefined;
+      context.jsonStatus.update('');
+      return;
+    }
+
+    const { document, languageId } = editor;
+    const { version } = document;
+    if (
+      (languageId !== 'json' && languageId !== 'jsonc') ||
+      (shown?.document === document && shown.version === version && shown.languageId === languageId)
+    ) {
+      return;
+    }
+    shown = { document, version, languageId };
+    showJsonStatus(context, editor.text(), languageId === 'jsonc');
+  };
+}
+
+function showJsonStatus(context: InspectContext, text: string, withComments: boolean): void {
   if (text.trim().length === 0) {
     context.jsonStatus.update(context.l10n.t('$(circle-outline) Empty'), { severity: 'info' });
     return;
   }
 
   try {
-    JSON.parse(text);
+    validateJson(text, withComments);
     context.jsonStatus.update(context.l10n.t('$(check) Valid JSON'), {
       severity: 'info',
       detail: counted(

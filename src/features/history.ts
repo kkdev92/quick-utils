@@ -259,7 +259,8 @@ export function entryTooltip(
   const tooltip = new vscode.MarkdownString();
   tooltip.appendMarkdown(`**${label}**\n\n`);
   if (fileLabel !== undefined && entry.file !== undefined) {
-    tooltip.appendMarkdown(`${fileLabel}: \`${entry.file}\`\n\n`);
+    // A file name can hold a backtick, which would end inline code.
+    tooltip.appendMarkdown(`${fileLabel}: `).appendText(entry.file).appendMarkdown('\n\n');
   }
   if (entry.output !== undefined) {
     // appendCodeblock escapes for us; appendMarkdown would let a stored

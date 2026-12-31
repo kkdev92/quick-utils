@@ -222,3 +222,16 @@ it('offers the snippets of the folder that the open session is in', async () => 
   expect(host.editors._text()).toBe('');
   expect(messages()).toEqual(['No snippets yet. Add a .quick-utils.json to this workspace.']);
 });
+
+it('says so when the editor refuses a snippet', async () => {
+  await open(true);
+  snippetsIn('one');
+  host.workspace._setFolders(['/one']);
+  await vi.waitFor(() => expect(readFile.mock.lastCall?.[0].path).toContain('/one/'));
+  type('one');
+  host.editors._open({ text: '' });
+  host.editors._refuseNextEdit();
+  await (await host.commands.executeTextEditor(COMMANDS.INSERT_PRESET, host.editors.active!)).settled;
+  expect(host.editors._text()).toBe('');
+  expect(messages()).toEqual(['The editor rejected the edit. The file may be read-only.']);
+});

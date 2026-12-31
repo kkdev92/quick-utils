@@ -15,11 +15,11 @@ import { plan } from '../../src/extension';
 let host: TestHost;
 
 /** Starts on an editor that holds `text`, all of it selected. */
-async function open(text = ''): Promise<void> {
+async function open(text = '', languageId = 'plaintext'): Promise<void> {
   host = createTestHost({ plan });
   const lines = text.split('\n');
   const end = { line: lines.length - 1, character: lines.at(-1)!.length };
-  host.editors._open({ text, selections: [{ start: { line: 0, character: 0 }, end }] });
+  host.editors._open({ text, languageId, selections: [{ start: { line: 0, character: 0 }, end }] });
   await host.start();
 }
 
@@ -43,7 +43,7 @@ it.each([
   ['1', '1 byte'],
   ['[1]', '3 bytes'],
 ])('is written as one in the JSON status of %s', async (text, detail) => {
-  await open(text);
+  await open(text, 'json');
   const status = host.languageStatus.items.find((item) => item.id === 'quickUtils.json');
   expect(status?.detail).toBe(detail);
 });

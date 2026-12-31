@@ -6,6 +6,7 @@ import {
   minifyJson,
   resolveIndent,
   sortJsonKeys,
+  validateJson,
 } from '../../src/lib/json';
 
 describe('JSON numbers', () => {
@@ -151,6 +152,44 @@ describe('sortJsonKeys', () => {
 
   it('rejects invalid input', () => {
     expect(() => sortJsonKeys('{')).toThrow(JsonParseError);
+  });
+});
+
+describe('validateJson', () => {
+  const comments = '// first\n{\n  "a": 1, /* why, "b": */\n  "url": "https://example.com/*x*/", // end\n}\n';
+
+  it('takes comments and last commas for JSON with Comments only', () => {
+    expect(() => validateJson(comments, true)).not.toThrow();
+    expect(() => validateJson(comments)).toThrow(JsonParseError);
+    for (const text of ['[1, 2, ]', '{"a": [1,],}', '[1, // one\r\n]', '[[],]', '/**/ 1 //', '{"a": 1 /* , */, }']) {
+      expect(() => validateJson(text, true)).not.toThrow();
+      expect(() => validateJson(text)).toThrow(JsonParseError);
+    }
+  });
+
+  it.each(['[,]', '{,}', '[1,,]', '{"a":,}', '[1 2]', '/* open', '{"a": 1} /', '"// open', '[1], ', ''])(
+    'reports %j in both',
+    (text) => {
+      expect(() => validateJson(text, true)).toThrow(JsonParseError);
+      expect(() => validateJson(text)).toThrow(JsonParseError);
+    }
+  );
+
+  it('keeps the position in the message', () => {
+    const message = (run: () => void): string => {
+      try {
+        run();
+      } catch (error) {
+        return error instanceof Error ? error.message : '';
+      }
+      return '';
+    };
+    const position = (text: string): string | undefined =>
+      /position \d+(?: \(line \d+ column \d+\))?/.exec(message(() => validateJson(text, true)))?.[0];
+    expect(position('{\n  "a": 1, // one, two\r\n  "b" 2,\n}')).toBeDefined();
+    expect(position('{\n  "a": 1, // one, two\r\n  "b" 2,\n}')).toBe(
+      position('{\n  "a": 1,            \r\n  "b" 2 \n}')
+    );
   });
 });
 

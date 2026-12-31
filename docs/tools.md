@@ -37,6 +37,13 @@ when working with hex or Base64.
 MD5 and SHA-1 are available for legacy checksums. The first use prompts
 for confirmation and offers an option to skip future prompts.
 
+## Decode on hover
+
+Hover over a Unix timestamp, or over text that is encoded as Base64 or
+hexadecimal, to read what it stands for. The hover appears only where the text
+looks encoded, such as Base64 with padding or with digits in it, and at least
+eight hexadecimal digits.
+
 ## Workspace snippets
 
 In a trusted workspace, place a `.quick-utils.json` file in the first

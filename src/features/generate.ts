@@ -23,6 +23,7 @@ import { translatable } from '../core/i18n';
 import { CONFIG } from '../core/constants';
 import { DATE_PATTERNS, formatDateTime, parseUnixTimestamp, toUnixSeconds } from '../lib/datetime';
 import { PasswordOptionsError, generatePassword, loremIpsum, uuidV4, uuidV7 } from '../lib/generate';
+import { captureEditTarget, warnTargetChanged } from './editTarget';
 import { fileField } from './transform';
 import type { HistoryStore } from './history';
 
@@ -340,6 +341,7 @@ export async function convertTimestamp(
   context: GenerateContext,
   editor: ActiveEditor
 ): Promise<void> {
+  const isCurrent = captureEditTarget(editor, 'primary');
   const selection = editor.selections[0];
   const selected = editor.selectedText().trim();
 
@@ -386,6 +388,10 @@ export async function convertTimestamp(
     if (isCaret) {
       context.notify.error(context.l10n.t('Select the timestamp you want to replace.'), { wait: false });
       return;
+    }
+    // The notification can be answered long after, when other text is there.
+    if (!isCurrent()) {
+      return warnTargetChanged(context);
     }
     if (!(await editor.replace(selection, local))) {
       context.notify.error(context.l10n.t('The editor rejected the edit. The file may be read-only.'), { wait: false });

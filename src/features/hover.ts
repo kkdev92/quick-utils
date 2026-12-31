@@ -27,7 +27,15 @@ const CANDIDATE = /[A-Za-z0-9+/=_-]{4,}/u;
 
 /** Digit counts that make a number a plausible date rather than an id. */
 const EPOCH = /^\d{9,13}$/u;
-const HEX = /^(?:0x)?[0-9a-fA-F]{4,}$/u;
+/**
+ * Four bytes at least. Two that happen to be text are nothing special: `2026`
+ * is ` &`, and so are most code points from `0x2020` on.
+ */
+const HEX = /^(?:0x)?[0-9a-fA-F]{8,}$/u;
+/** An id, or a number such as `4028235e38`. A longer run of digits may be text again. */
+const NUMBER = /^(?:\d{1,13}|\d+[eE]\d+)$/u;
+/** `word`, `Word` or `WORD`. */
+const PLAIN_WORD = /^(?:[A-Z]?[a-z]+|[A-Z]+)$/u;
 
 /** One decoded reading of the token, or nothing when it does not apply. */
 export type Reading = { readonly kind: string; readonly value: string } | undefined;
@@ -85,7 +93,7 @@ function asEpoch(token: string, l10n: LocalizationService): Reading {
 /** Reads a token as hex bytes, when they spell out text. */
 function asHex(token: string, l10n: LocalizationService): Reading {
   const digits = token.startsWith('0x') ? token.slice(2) : token;
-  if (!HEX.test(token) || digits.length % 2 !== 0) {
+  if (!HEX.test(token) || digits.length % 2 !== 0 || NUMBER.test(token)) {
     return undefined;
   }
   try {
@@ -96,13 +104,29 @@ function asHex(token: string, l10n: LocalizationService): Reading {
   }
 }
 
+/**
+ * Whether a token has more of base64 than its alphabet.
+ *
+ * Any four letters are three bytes, and those are text by chance often enough:
+ * `file`, `List` and `System` all decode. A word has no padding, though, and no
+ * digit once it has some length. `alt=` and `Visible=` are attributes.
+ */
+function looksLikeBase64(token: string): boolean {
+  const padding = token.indexOf('=');
+  if (padding >= 0) {
+    return token.length % 4 === 0 && !PLAIN_WORD.test(token.slice(0, padding));
+  }
+  return token.length >= 24 || (token.length >= 8 && /\d/u.test(token));
+}
+
 /** Reads a token as base64, when it decodes to something printable. */
 function asBase64(token: string, l10n: LocalizationService): Reading {
+  if (!looksLikeBase64(token)) {
+    return undefined;
+  }
   try {
     const text = base64Decode(token);
-    // A token that decodes to itself is almost certainly a plain word that
-    // happens to be valid base64 — `test` is not interesting to decode.
-    return readable(text) && text !== token ? { kind: l10n.t('Base64'), value: text } : undefined;
+    return readable(text) ? { kind: l10n.t('Base64'), value: text } : undefined;
   } catch {
     return undefined;
   }
@@ -161,9 +185,9 @@ export function registerDecodeHover(l10n: LocalizationService, logger: Logger): 
         content.appendMarkdown(`**${reading.kind}**\n\n`);
         // A fenced block, not inline markdown: this is arbitrary text out of
         // the user's document, and a MarkdownString renders what it is given.
-        // `appendCodeblock` is not used because it always writes exactly three
-        // backticks and escapes nothing, so the value can close the block it is
-        // supposed to be inside. `fenceFor` picks one it cannot close.
+        // `appendCodeblock` is not used because it looks for backticks at the
+        // start of a line only, and a fence that is indented by up to three
+        // spaces closes the block as well. `fenceFor` picks one it cannot close.
         const fence = fenceFor(reading.value);
         content.appendMarkdown(`${fence}\n${reading.value}\n${fence}`);
         return new vscode.Hover(content, range);

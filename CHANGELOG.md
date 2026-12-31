@@ -56,6 +56,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   failed with `Invalid time value`.
 - **Trim Trailing Whitespace** and the case styles no longer take minutes for a
   line with a very long run of spaces or capitals.
+- The hover that decodes Base64 and hexadecimal appears only where the text looks
+  encoded. It showed a few random characters for many plain words and numbers,
+  such as `file`, `List`, `System` and `2026`.
+- In a **JSON with Comments** file, the JSON status accepts comments and a comma
+  after the last item, as VS Code does. It called such a file invalid.
+- The JSON status reads JSON files only, and only when their text has changed. It
+  read the whole document at every move of the cursor, in any language.
+- **Convert Unix Timestamp…** leaves the document alone if it has changed by the
+  time you choose **Replace selection**. Other text was replaced.
+- The digest of a whole document is in History at once. It was missing until the
+  notification with the digest was closed.
+- **Insert Workspace Snippet…** says so if the editor refuses the text.
 
 ## [0.11.1] - 2026-12-25
 
