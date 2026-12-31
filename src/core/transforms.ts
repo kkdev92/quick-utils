@@ -120,6 +120,7 @@ export function createTransformRegistry(deps: TransformDeps): TransformRegistry 
       label: translatable('Base64 Decode'),
       icon: 'unlock',
       apply: (input) => applyCodec('base64Decode', input),
+      readsOneValue: true,
       command: COMMANDS.BASE64_DECODE,
     },
     {
@@ -172,6 +173,7 @@ export function createTransformRegistry(deps: TransformDeps): TransformRegistry 
       label: translatable('Hex Decode'),
       icon: 'symbol-numeric',
       apply: (input) => applyCodec('hexDecode', input),
+      readsOneValue: true,
     },
     {
       id: 'codec.jsonEscape',
@@ -186,6 +188,7 @@ export function createTransformRegistry(deps: TransformDeps): TransformRegistry 
       label: translatable('JSON String Unescape'),
       icon: 'quote',
       apply: (input) => applyCodec('jsonUnescape', input),
+      readsOneValue: true,
     },
 
     {
@@ -246,6 +249,7 @@ export function createTransformRegistry(deps: TransformDeps): TransformRegistry 
       label: translatable('Format JSON'),
       icon: 'list-tree',
       apply: (input, scope) => formatJson(input, deps.jsonIndent(scope)),
+      readsOneValue: true,
       command: COMMANDS.JSON_FORMAT,
     },
     {
@@ -254,6 +258,7 @@ export function createTransformRegistry(deps: TransformDeps): TransformRegistry 
       label: translatable('Minify JSON'),
       icon: 'fold',
       apply: (input) => minifyJson(input),
+      readsOneValue: true,
       command: COMMANDS.JSON_MINIFY,
     },
     {
@@ -262,6 +267,7 @@ export function createTransformRegistry(deps: TransformDeps): TransformRegistry 
       label: translatable('Sort JSON Keys'),
       icon: 'sort-precedence',
       apply: (input, scope) => sortJsonKeys(input, deps.jsonIndent(scope)),
+      readsOneValue: true,
       command: COMMANDS.JSON_SORT_KEYS,
     },
   ];

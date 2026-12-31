@@ -27,6 +27,73 @@ describe('JSON numbers', () => {
   });
 });
 
+describe('what JSON.parse would change', () => {
+  const each = (run: (input: string) => string) => (input: string) => run(input);
+  const operations = [
+    ['format', each((input) => formatJson(input, 0))],
+    ['minify', each(minifyJson)],
+  ] as const;
+
+  it.each(operations)('keeps keys that look like numbers in their place (%s)', (_name, run) => {
+    expect(run('{"b":1,"10":2,"2":3}')).toBe('{"b":1,"10":2,"2":3}');
+  });
+
+  it.each(operations)('keeps a key that is there twice (%s)', (_name, run) => {
+    expect(run('{"a":1,"b":2,"a":3}')).toBe('{"a":1,"b":2,"a":3}');
+  });
+
+  it('keeps the sorted order when the result is formatted or minified', () => {
+    const sorted = sortJsonKeys('{"2":1,"10":2,"b":3}', 0);
+    expect(sorted).toBe('{"10":2,"2":1,"b":3}');
+    expect(minifyJson(sorted)).toBe(sorted);
+    expect(formatJson(sorted, 0)).toBe(sorted);
+  });
+
+  it('keeps both values of a key that is there twice, in their order, when sorting', () => {
+    expect(sortJsonKeys('{"b":1,"a":2,"b":3,"a":4}', 0)).toBe('{"a":2,"a":4,"b":1,"b":3}');
+  });
+
+  it('writes the escapes of a string as JSON.stringify does', () => {
+    const input = String.raw`{"\u0061\/":"\u3042\u0001\ud83d\"\\"}`;
+    expect(minifyJson(input)).toBe(JSON.stringify(JSON.parse(input)));
+  });
+
+  it('sorts by what a key says, not by how it is escaped', () => {
+    expect(sortJsonKeys(String.raw`{"\u0062":1,"a":2}`, 0)).toBe('{"a":2,"b":1}');
+  });
+
+  it('finds the end of a string behind any number of backslashes', () => {
+    const value = { a: '\\', b: '\\\\"', c: '"', d: '{"x":[1,2]}' };
+    expect(minifyJson(JSON.stringify(value, null, 2))).toBe(JSON.stringify(value));
+  });
+
+  it('takes nesting and strings of any size', () => {
+    const deep = '['.repeat(20_000) + ']'.repeat(20_000);
+    expect(minifyJson(deep)).toBe(deep);
+    expect(sortJsonKeys(deep, 0)).toBe(deep);
+    const long = JSON.stringify('\\"'.repeat(1_500_000));
+    expect(minifyJson(long)).toBe(long);
+  });
+});
+
+describe('the layout', () => {
+  const value = {
+    list: [1, 'a:b,c', [], {}, [[]], { x: null }],
+    empty: {},
+    nested: { deeper: { text: 'line\nbreak', yes: true } },
+  };
+  const compact = JSON.stringify(value);
+
+  it.each([0, 1, 2, 4, 10, 12, '\t'] as const)('is that of JSON.stringify for an indent of %j', (indent) => {
+    expect(formatJson(compact, indent)).toBe(JSON.stringify(value, null, indent));
+    expect(formatJson(JSON.stringify(value, null, 3), indent)).toBe(JSON.stringify(value, null, indent));
+  });
+
+  it.each(['1', '"a"', 'null', '[]', '{}', ' [ ] '])('of %s alone is one line', (input) => {
+    expect(formatJson(input)).toBe(input.replaceAll(' ', ''));
+  });
+});
+
 describe('formatJson', () => {
   it('indents with two spaces by default', () => {
     expect(formatJson('{"a":1}')).toBe('{\n  "a": 1\n}');

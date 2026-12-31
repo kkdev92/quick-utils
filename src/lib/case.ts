@@ -27,7 +27,9 @@ const SEPARATORS = /[\s\-_./\\:]+/u;
 export function splitWords(input: string): string[] {
   return input
     .replace(/(\p{Ll}|\p{N})(\p{Lu})/gu, '$1 $2')
-    .replace(/(\p{Lu}+)(\p{Lu}\p{Ll})/gu, '$1 $2')
+    // Looks at the letters around a place. A pattern that takes the run of
+    // capitals starts over at each of them, which is slow for a long run.
+    .replace(/(?<=\p{Lu})(?=\p{Lu}\p{Ll})/gu, ' ')
     .split(SEPARATORS)
     .filter((word) => word.length > 0);
 }
@@ -122,7 +124,20 @@ const CONVERTERS: Record<CaseStyle, (input: string) => string> = {
   title: toTitleCase,
 };
 
-/** Applies the named case style. */
+/**
+ * Applies the named case style.
+ *
+ * The styles that put words together do so line by line. A line is a name of
+ * its own, as in a list, and its indentation is not a part of that name. A line
+ * without a word stays as it is.
+ */
 export function convertCase(style: CaseStyle, input: string): string {
-  return CONVERTERS[style](input);
+  const convert = CONVERTERS[style];
+  if (style === 'upper' || style === 'lower' || !input.includes('\n')) {
+    return convert(input);
+  }
+  return input.replace(/[^\r\n]+/g, (line) => {
+    const name = convert(line);
+    return name === '' ? line : line.slice(0, line.length - line.trimStart().length) + name;
+  });
 }

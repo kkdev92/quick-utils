@@ -104,10 +104,21 @@ export function reverseLines(text: string): string {
 /** Strips trailing whitespace from every line. */
 export function trimLineEnds(text: string): string {
   const split = splitLines(text);
-  return joinLines(
-    split,
-    split.lines.map((line) => line.replace(/[ \t]+$/, ''))
-  );
+  return joinLines(split, split.lines.map(trimLineEnd));
+}
+
+/**
+ * Strips the spaces and tabs at the end of a line, from the end.
+ *
+ * `/[ \t]+$/` tries every space of the line as a start, so a long run of them
+ * inside a line takes seconds.
+ */
+function trimLineEnd(line: string): string {
+  let end = line.length;
+  while (end > 0 && (line[end - 1] === ' ' || line[end - 1] === '\t')) {
+    end--;
+  }
+  return line.slice(0, end);
 }
 
 /** Removes lines that are empty or contain only whitespace. */
