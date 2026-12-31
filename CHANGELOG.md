@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.11.2] - 2027-01-01
+
+**The pattern tools find the right matches, and the JSON commands keep the order
+of the keys.** The other fixes concern the cursor after a transform that fails,
+the text styles, the hover that decodes text, and the JSON status.
+
 ### Fixed
 
 - **Replace by Pattern…** and **Extract Matches from Selection…** count a line
@@ -673,7 +679,8 @@ First release.
 - Tools and History views in the activity bar.
 - Localised UI (English, Japanese).
 
-[Unreleased]: https://github.com/kkdev92/quick-utils/compare/v0.11.1...HEAD
+[Unreleased]: https://github.com/kkdev92/quick-utils/compare/v0.11.2...HEAD
+[0.11.2]: https://github.com/kkdev92/quick-utils/compare/v0.11.1...v0.11.2
 [0.11.1]: https://github.com/kkdev92/quick-utils/compare/v0.11.0...v0.11.1
 [0.11.0]: https://github.com/kkdev92/quick-utils/compare/v0.10.1...v0.11.0
 [0.10.1]: https://github.com/kkdev92/quick-utils/compare/v0.10.0...v0.10.1
